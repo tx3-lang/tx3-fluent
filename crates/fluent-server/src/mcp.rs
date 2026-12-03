@@ -3,10 +3,9 @@
 //!
 //! [`FluentHandler`] implements [`ServerHandler`] by hand, because its tools
 //! come from the registrations loaded at startup rather than from code.
-//! `tools/list` returns the [`ToolDescriptor`]s the session's [`ToolScope`]
-//! can see, which [`Scoping`] chooses when the session initializes, or, for
-//! a client on protocol `2026-07-28` or later, which sends no `initialize`
-//! and holds no session, at its request; `tools/call` dispatches by name:
+//! `tools/list` returns the [`ToolDescriptor`]s the request's [`ToolScope`]
+//! can see, which [`Scoping`] chooses from the request's own principal;
+//! `tools/call` dispatches by name:
 //!
 //! - a transaction tool → [`Engine::prepare`];
 //! - `fluent_get_skill` → the registration's skill, as a [`SkillResult`];
@@ -16,17 +15,17 @@
 //! text content. A [`FluentError`] is a tool result with `isError: true` and
 //! the text `{"error": {code, message, details}}`, never a JSON-RPC error; only
 //! a tool name no registration defines is a protocol error. A transaction tool
-//! outside the session's scope fails as `registration_unavailable`, and every
-//! call of a session whose scope refuses it fails as `unauthorized`.
+//! outside the request's scope fails as `registration_unavailable`, and every
+//! call whose scope refuses it fails as `unauthorized`. The tool list never
+//! changes while a client is connected (`list_changed: false`): a changed
+//! selection shows on the client's next `tools/list`.
 //!
-//! When [`Scoping::changes`] announces the session's subject, the session is
-//! sent `notifications/tools/list_changed`.
+//! Over HTTP there are no sessions: every request, `initialize` included,
+//! gets its own handler from [`FluentHandler::for_request`], which takes the
+//! [`Principal`] and scope from that request alone. Over stdio one handler
+//! serves the whole connection.
 //!
-//! Over HTTP, every session, and every sessionless request, gets its own
-//! handler from [`FluentHandler::for_session`]. It records the [`Principal`]
-//! of its first request and refuses requests authenticated as anyone else.
-//!
-//! Transaction tools run under the handler's [`Limits`]: the session
+//! Transaction tools run under the handler's [`Limits`]: the request
 //! principal's daily quota, the server-wide concurrency gate and the global
 //! cutoff. Each tool call is traced in a `tool_call` span carrying the tool,
 //! `sub_hash` (a SHA-256 prefix of the principal's `sub`), `registration`,
@@ -36,7 +35,7 @@
 //! also [measured](crate::metrics).
 //!
 //! Each `tools/list` answered is logged at `info` with `sub_hash` and the
-//! listed tool names, so a session's view of the catalog can be read back
+//! listed tool names, so a principal's view of the catalog can be read back
 //! from the logs.
 
 use std::fmt::Write as _;
@@ -52,14 +51,12 @@ use futures_util::future::BoxFuture;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
     InitializeRequestParams, InitializeResult, JsonObject, ListToolsResult, PaginatedRequestParams,
-    ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
+    ServerCapabilities, ServerConfig, Tool, ToolAnnotations, ToolsCapability,
 };
-use rmcp::service::{Peer, RequestContext};
+use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
-use tokio::sync::broadcast;
-use tokio_util::sync::{CancellationToken, DropGuard};
 use tracing::field::Empty;
 use tracing::{Instrument, info, info_span, warn};
 
@@ -73,41 +70,34 @@ pub const SERVER_NAME: &str = "tx3-fluent";
 /// The longest [`INSTRUCTIONS`] may be, in characters.
 pub const MAX_INSTRUCTIONS_LEN: usize = 512;
 
-/// What the server tells the model about its tools, once per session.
+/// What the server tells the model about its tools, in `initialize`.
 pub const INSTRUCTIONS: &str = "Tx3 Fluent prepares UNSIGNED Cardano transactions for \
     registered protocols. Before calling any protocol tool, call fluent_get_skill for that \
     protocol and follow it. Use fluent_inspect_address to derive credentials and check \
     networks. Tools never sign, submit, or move funds; the user must review and sign in their \
     wallet. If a required value is unavailable, say so instead of guessing.";
 
-/// Selects the registrations one session can see. Transaction tools of any
+/// Selects the registrations one request can see. Transaction tools of any
 /// other registration are neither listed nor callable, and
 /// `fluent_get_skill` does not find their skills.
 pub trait ToolScope: Send + Sync + 'static {
     /// The slugs of the visible registrations, asked on every request; fails
-    /// as [`FluentError::Unauthorized`] when the session may see and call
+    /// as [`FluentError::Unauthorized`] when the principal may see and call
     /// nothing.
     fn visible_slugs(&self) -> BoxFuture<'_, Result<Vec<String>, FluentError>>;
 }
 
-/// Chooses each session's [`ToolScope`] from the principal that initialized
-/// it.
+/// Chooses each request's [`ToolScope`] from the principal that made it.
 pub trait Scoping: Send + Sync + 'static {
-    /// The scope of a session `principal` initialized; `None` over stdio and
-    /// without authentication. Failing fails the `initialize` request.
+    /// The scope of a request `principal` made; `None` over stdio and without
+    /// authentication. Failing fails the request.
     fn scope_for<'a>(
         &'a self,
         principal: Option<&'a Principal>,
     ) -> BoxFuture<'a, Result<Arc<dyn ToolScope>, FluentError>>;
-
-    /// Announces the subjects whose scope changed; `None` when scopes never
-    /// change.
-    fn changes(&self) -> Option<broadcast::Receiver<String>> {
-        None
-    }
 }
 
-/// Every loaded registration, for every session: the scope of a self-hosted
+/// Every loaded registration, for every request: the scope of a self-hosted
 /// server.
 #[derive(Debug, Clone)]
 pub struct AllRegistrations {
@@ -146,15 +136,11 @@ pub struct FluentHandler {
     scoping: Arc<dyn Scoping>,
     tools: Arc<[ToolDescriptor]>,
     limits: Limits,
-    /// Who made this session's first request; `None` inside when nobody
-    /// authenticated.
+    /// Who made the request this handler serves (over stdio, the first);
+    /// `None` inside when nobody authenticated.
     principal: OnceLock<Option<Principal>>,
-    /// What this session sees, chosen at its first request.
+    /// What that principal sees.
     scope: OnceLock<Arc<dyn ToolScope>>,
-    /// Stops the session's change watcher when the session's handler drops.
-    watcher: OnceLock<DropGuard>,
-    /// Counts the session as active from `initialize` until it drops.
-    active: OnceLock<metrics::Session>,
 }
 
 impl FluentHandler {
@@ -178,20 +164,18 @@ impl FluentHandler {
             limits: Limits::default(),
             principal: OnceLock::new(),
             scope: OnceLock::new(),
-            watcher: OnceLock::new(),
-            active: OnceLock::new(),
         })
     }
 
     /// Applies `limits` to transaction tools, in this handler and every
-    /// session's.
+    /// request's.
     pub fn with_limits(self, limits: Limits) -> FluentHandler {
         FluentHandler { limits, ..self }
     }
 
-    /// A handler for a new session: the same catalog, engine, scoping, tools
-    /// and limits, and no principal or scope yet.
-    pub fn for_session(&self) -> FluentHandler {
+    /// A handler for one HTTP request: the same catalog, engine, scoping,
+    /// tools and limits, and no principal or scope yet.
+    pub fn for_request(&self) -> FluentHandler {
         FluentHandler {
             catalog: Arc::clone(&self.catalog),
             engine: Arc::clone(&self.engine),
@@ -200,49 +184,28 @@ impl FluentHandler {
             limits: self.limits.clone(),
             principal: OnceLock::new(),
             scope: OnceLock::new(),
-            watcher: OnceLock::new(),
-            active: OnceLock::new(),
         }
     }
 
-    /// Who made this session's first request: `None` before it, over stdio
-    /// and when the server authenticates nobody.
+    /// Who made the request this handler serves: `None` before it, over
+    /// stdio and when the server authenticates nobody.
     pub fn principal(&self) -> Option<&Principal> {
         self.principal.get().and_then(Option::as_ref)
     }
 
-    /// Refuses a request authenticated as someone other than the session's
-    /// principal.
-    fn check_principal(&self, context: &RequestContext<RoleServer>) -> Result<(), ErrorData> {
-        match self.principal.get() {
-            Some(session) if *session != request_principal(context) => {
-                info!("request refused: the session belongs to another principal");
-                Err(ErrorData::invalid_request(
-                    "this session belongs to another principal",
-                    None,
-                ))
-            }
-            _ => Ok(()),
-        }
-    }
-
-    /// Binds the handler to the principal of its first request and chooses
-    /// its scope, then refuses requests authenticated as anyone else. The
-    /// first request is `initialize` for a session; a client on protocol
-    /// `2026-07-28` or later sends no `initialize`, and each of its requests
-    /// gets a handler of its own, so the binding happens at that request.
+    /// Takes the principal from the request's own authentication and chooses
+    /// its scope. Over HTTP each handler serves exactly one request; over
+    /// stdio nobody authenticates, so the first request's binding holds.
     async fn establish(&self, context: &RequestContext<RoleServer>) -> Result<(), ErrorData> {
-        if self.principal.set(request_principal(context)).is_err() {
-            self.check_principal(context)?;
-        }
+        let _ = self.principal.set(request_principal(context));
         if self.scope.get().is_none() {
             let scope = self
                 .scoping
                 .scope_for(self.principal())
                 .await
                 .map_err(|err| {
-                    warn!(code = %err.code(), "choosing the session's scope failed: {err}");
-                    ErrorData::internal_error("the session's tools are unavailable", None)
+                    warn!(code = %err.code(), "choosing the request's scope failed: {err}");
+                    ErrorData::internal_error("the account's tools are unavailable", None)
                 })?;
             let _ = self.scope.set(scope);
         }
@@ -254,8 +217,7 @@ impl FluentHandler {
         &self.tools
     }
 
-    /// The slugs this session's scope shows; nothing before its first
-    /// request.
+    /// The slugs this handler's scope shows; nothing before its request.
     async fn visible_slugs(&self) -> Result<Vec<String>, FluentError> {
         match self.scope.get() {
             Some(scope) => scope.visible_slugs().await,
@@ -263,9 +225,9 @@ impl FluentHandler {
         }
     }
 
-    /// The tools this session can see: the fixed tools, then the transaction
-    /// tools of the visible registrations. Nothing when the scope refuses the
-    /// session.
+    /// The tools this handler's principal can see: the fixed tools, then the
+    /// transaction tools of the visible registrations. Nothing when the scope
+    /// refuses the principal.
     pub async fn visible_tools(&self) -> Result<Vec<&ToolDescriptor>, FluentError> {
         let visible = match self.visible_slugs().await {
             Ok(visible) => visible,
@@ -283,9 +245,9 @@ impl FluentHandler {
     }
 
     /// Calls tool `name`; `None` when no registration defines it. A tool
-    /// outside the session's scope fails as
+    /// outside the request's scope fails as
     /// [`FluentError::RegistrationUnavailable`]; a transaction tool runs
-    /// under the handler's [`Limits`], counted against the session
+    /// under the handler's [`Limits`], counted against the request's
     /// principal.
     pub async fn call(
         &self,
@@ -370,10 +332,13 @@ impl FluentHandler {
 
 impl ServerHandler for FluentHandler {
     fn get_info(&self) -> ServerConfig {
+        // No session outlives its request, so a list change has nobody to
+        // reach: the client sees it on its next `tools/list`.
+        let mut tools = ToolsCapability::default();
+        tools.list_changed = Some(false);
         ServerConfig::new(
             ServerCapabilities::builder()
-                .enable_tools()
-                .enable_tool_list_changed()
+                .enable_tools_with(tools)
                 .build(),
         )
         .with_server_info(Implementation::new(SERVER_NAME, env!("CARGO_PKG_VERSION")))
@@ -386,17 +351,6 @@ impl ServerHandler for FluentHandler {
         context: RequestContext<RoleServer>,
     ) -> Result<InitializeResult, ErrorData> {
         self.establish(&context).await?;
-        // Only a session lives on after its request: count it and tell it
-        // when its principal's selection changes.
-        if self.active.set(metrics::Session::start()).is_ok()
-            && let (Some(changes), Some(principal)) = (self.scoping.changes(), self.principal())
-        {
-            let _ = self.watcher.set(watch_changes(
-                changes,
-                principal.sub.clone(),
-                context.peer.clone(),
-            ));
-        }
         context.peer.set_peer_info(request.clone());
         self.negotiate_initialize(&request)
     }
@@ -408,8 +362,8 @@ impl ServerHandler for FluentHandler {
     ) -> Result<ListToolsResult, ErrorData> {
         self.establish(&context).await?;
         let tools = self.visible_tools().await.map_err(|err| {
-            warn!(code = %err.code(), "listing the session's tools failed: {err}");
-            ErrorData::internal_error("the session's tools are unavailable", None)
+            warn!(code = %err.code(), "listing the account's tools failed: {err}");
+            ErrorData::internal_error("the account's tools are unavailable", None)
         })?;
         info!(
             sub_hash = self.principal().map(|p| sub_hash(&p.sub)),
@@ -423,7 +377,7 @@ impl ServerHandler for FluentHandler {
     }
 
     /// Any tool of the catalog: the transport reads input schemas through a
-    /// handler that serves no session.
+    /// handler that serves no request.
     fn get_tool(&self, name: &str) -> Option<Tool> {
         self.tools.iter().find(|t| t.name == name).map(to_tool)
     }
@@ -493,34 +447,6 @@ impl ServerHandler for FluentHandler {
         });
         Ok(result.into())
     }
-}
-
-/// Sends `peer` `notifications/tools/list_changed` whenever `changes`
-/// announces `sub`, until the returned guard drops.
-fn watch_changes(
-    mut changes: broadcast::Receiver<String>,
-    sub: String,
-    peer: Peer<RoleServer>,
-) -> DropGuard {
-    let stop = CancellationToken::new();
-    let stopped = stop.clone();
-    tokio::spawn(async move {
-        loop {
-            let changed = tokio::select! {
-                () = stopped.cancelled() => return,
-                changed = changes.recv() => changed,
-            };
-            match changed {
-                Ok(changed) if changed != sub => continue,
-                Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
-                Err(broadcast::error::RecvError::Closed) => return,
-            }
-            if peer.notify_tool_list_changed().await.is_err() {
-                info!("tools/list_changed not delivered");
-            }
-        }
-    });
-    stop.drop_guard()
 }
 
 /// The principal authentication attached to the HTTP request behind

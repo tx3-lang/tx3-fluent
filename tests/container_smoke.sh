@@ -88,8 +88,7 @@ post() {
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -H "Accept: application/json, text/event-stream" \
-    ${SESSION:+-H "Mcp-Session-Id: $SESSION"} \
-    ${SESSION:+-H "Mcp-Protocol-Version: $PROTOCOL_VERSION"} \
+    -H "Mcp-Protocol-Version: $PROTOCOL_VERSION" \
     -d "$1"
 }
 
@@ -97,10 +96,12 @@ post() {
 status=$(curl -s -o /dev/null -w '%{http_code}' "$URL/mcp" -H "Content-Type: application/json" -d '{}')
 [ "$status" = 401 ] || { echo "unauthenticated /mcp answered $status, want 401" >&2; exit 1; }
 
-SESSION=
 init=$(post '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"'"$PROTOCOL_VERSION"'","capabilities":{},"clientInfo":{"name":"container-smoke","version":"0"}}}' | reply)
-SESSION=$(tr -d '\r' <"$HEADERS" | sed -n 's/^[Mm]cp-[Ss]ession-[Ii]d: *//p')
-[ -n "$SESSION" ] || { echo "initialize returned no session id" >&2; exit 1; }
+# The server keeps no sessions.
+if tr -d '\r' <"$HEADERS" | grep -qi '^mcp-session-id:'; then
+  echo "initialize returned a session id" >&2
+  exit 1
+fi
 echo "$init" | jq -e '.result.serverInfo.name == "tx3-fluent"' >/dev/null
 
 post '{"jsonrpc":"2.0","method":"notifications/initialized"}' >/dev/null

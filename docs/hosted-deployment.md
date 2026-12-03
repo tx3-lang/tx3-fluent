@@ -13,14 +13,13 @@ instance's values, its Secret, DNS and TLS issuance stay with the platform.
 Deploy a release tag (`vX.Y.Z`) or an exact build (`sha-<commit>`), never
 `latest`, so a restart cannot change the version. The image runs as uid 1000
 and starts `fluent serve --http --config /data/fluent.toml`. On SIGTERM it
-ends every MCP session and waits for requests in flight, then exits; give it
-a termination grace period longer than `limits.global_cutoff_secs` (45 s by
-default).
+stops accepting requests and waits for those in flight, at most
+`limits.global_cutoff_secs` (45 s by default), then exits; give it a
+termination grace period longer than that.
 
-Run **one replica**. MCP sessions live in the process's memory, so a second
-replica cannot serve a session the first one started, and the SQLite store
-is a single file on one volume. A restart ends every session; clients
-reconnect.
+Run **one replica**: the SQLite store is a single file on one volume. The
+server keeps no MCP sessions, so a restart is invisible to clients: their
+next request is served by the new process without initializing again.
 
 ## Volume
 
@@ -89,8 +88,9 @@ front of it and route `public_url` (`https://fluent.tx3.land`) to that port.
   (`{public_url}/mcp`).
 - Outbound, the server reaches the OIDC issuer and its JWKS, the TRP
   endpoints, and the registry for registry-sourced bundles.
-- Streamable HTTP holds event streams open; give the proxy an idle timeout
-  above `limits.global_cutoff_secs` and do not buffer responses.
+- No event stream is held open between requests: a reply is JSON, or an
+  event stream that ends with the request's result. Give the proxy a read
+  timeout above `limits.global_cutoff_secs` and do not buffer responses.
 
 ## Health and metrics
 
@@ -112,7 +112,7 @@ JSON logs on stderr contain and never contain.
 
 - **Revoke a user**: `fluent admin revoke --config /data/fluent.toml --sub <sub>`
   in the running container (`kubectl exec`). They see no tools and every
-  call fails as `unauthorized`, including in sessions already open.
+  call fails as `unauthorized`, from their next request on.
 - **Upgrade**: run `config check` and `registrations check` with the new
   image and the live configuration, back up `fluent.sqlite`, then roll out
   the new tag.

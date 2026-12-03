@@ -333,28 +333,31 @@ async fn the_protocols_page_lists_every_registration_with_its_status() {
 }
 
 #[tokio::test]
-async fn toggling_selects_at_the_current_revision_and_notifies_sessions() {
+async fn toggling_selects_at_the_current_revision_and_shows_on_the_next_list() {
     let hosted = Hosted::start(true).await;
     let cookie = hosted.session_cookie("alice");
 
-    // alice has an MCP session open; its event stream carries notifications.
+    // alice's MCP client lists her tools before and after the toggle.
     let mut claims = claims("alice");
     claims["iss"] = json!(format!("{}/", hosted.issuer.uri()));
     let token = keys().0.sign(&claims);
-    let (status, session) = hosted.server.initialize(Some(&token)).await;
+    let (status, _) = hosted.server.initialize(Some(&token)).await;
     assert_eq!(status, 200);
-    let mut stream = hosted
-        .server
-        .client
-        .get(hosted.server.url("/mcp"))
-        .header("accept", "text/event-stream")
-        .header("authorization", format!("Bearer {token}"))
-        .header("mcp-session-id", session.expect("a session id"))
-        .header("mcp-protocol-version", PROTOCOL_VERSION)
-        .send()
+    let listed = || async {
+        rpc_reply(
+            hosted
+                .server
+                .post_mcp(&list_tools(), Some(&token), None)
+                .await,
+        )
         .await
-        .expect("GET /mcp");
-    assert_eq!(stream.status(), 200);
+        .to_string()
+    };
+    let before = listed().await;
+    assert!(
+        !before.contains("\"transfer_preprod_transfer\""),
+        "{before}"
+    );
 
     let path = format!("/protocols/{TRANSFER}");
     let response = hosted
@@ -367,16 +370,8 @@ async fn toggling_selects_at_the_current_revision_and_notifies_sessions() {
         Some(hosted.revision(TRANSFER))
     );
 
-    let mut seen = String::new();
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    while !seen.contains("notifications/tools/list_changed") {
-        let chunk = tokio::time::timeout_at(deadline, stream.chunk())
-            .await
-            .expect("a notification before the deadline")
-            .expect("stream chunk")
-            .expect("stream open");
-        seen.push_str(&String::from_utf8_lossy(&chunk));
-    }
+    let after = listed().await;
+    assert!(after.contains("\"transfer_preprod_transfer\""), "{after}");
 
     let body = hosted
         .get("/protocols", Some(&cookie))

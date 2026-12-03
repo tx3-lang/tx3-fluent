@@ -195,6 +195,12 @@ impl Running {
         })
     }
 
+    /// Takes the signal that stops the server, so a test can send it while
+    /// requests are in flight.
+    pub fn stopper(&mut self) -> oneshot::Sender<()> {
+        self.stop.take().expect("the server is still running")
+    }
+
     pub fn url(&self, path: &str) -> String {
         format!("{}{path}", self.base)
     }

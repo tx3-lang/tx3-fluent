@@ -101,6 +101,30 @@ async fn a_full_server_turns_calls_away_as_busy() {
 }
 
 #[tokio::test]
+async fn a_call_in_flight_at_shutdown_finishes() {
+    // The global cutoff (45 s by default) bounds the wait, not this call.
+    let trp = resolver(Duration::from_millis(1500)).await;
+    let mut server = start(&trp.uri(), Limits::default()).await;
+    let stop = server.stopper();
+
+    let (result, ()) = tokio::join!(
+        call(&server, TOKEN, TRANSFER_TOOL, transfer_args()),
+        async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let _ = stop.send(());
+        },
+    );
+    assert_eq!(result["status"], "prepared_unsigned", "{result}");
+
+    // The server took no new connection after the signal.
+    let fresh = reqwest::Client::new()
+        .get(server.url("/healthz"))
+        .send()
+        .await;
+    assert!(fresh.is_err(), "{fresh:?}");
+}
+
+#[tokio::test]
 async fn the_global_cutoff_fails_a_slow_call_as_a_resolver_timeout() {
     // The engine's own resolver timeout is 1 second; the cutoff comes first.
     let trp = resolver(Duration::from_secs(5)).await;

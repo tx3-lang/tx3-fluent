@@ -16,8 +16,8 @@
 //! the text `{"error": {code, message, details}}`, never a JSON-RPC error; only
 //! a tool name no registration defines is a protocol error. A transaction tool
 //! outside the request's scope fails as `registration_unavailable`, and every
-//! call whose scope refuses it fails as `unauthorized`. The tool list never
-//! changes while a client is connected (`list_changed: false`): a changed
+//! call whose scope refuses it fails as `unauthorized`. The server never
+//! announces a change to the tool list (`list_changed: false`): a changed
 //! selection shows on the client's next `tools/list`.
 //!
 //! Over HTTP there are no sessions: every request, `initialize` included,

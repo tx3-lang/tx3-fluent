@@ -107,21 +107,26 @@ async fn a_call_in_flight_at_shutdown_finishes() {
     let mut server = start(&trp.uri(), Limits::default()).await;
     let stop = server.stopper();
 
-    let (result, ()) = tokio::join!(
+    let probe = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .expect("HTTP client");
+    let (result, fresh) = tokio::join!(
         call(&server, TOKEN, TRANSFER_TOOL, transfer_args()),
         async {
             tokio::time::sleep(Duration::from_millis(300)).await;
             let _ = stop.send(());
+            // While the call is still in flight, the server takes no new
+            // connection.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            probe.get(server.url("/healthz")).send().await
         },
     );
     assert_eq!(result["status"], "prepared_unsigned", "{result}");
-
-    // The server took no new connection after the signal.
-    let fresh = reqwest::Client::new()
-        .get(server.url("/healthz"))
-        .send()
-        .await;
-    assert!(fresh.is_err(), "{fresh:?}");
+    assert!(
+        fresh.as_ref().is_err_and(reqwest::Error::is_connect),
+        "{fresh:?}"
+    );
 }
 
 #[tokio::test]

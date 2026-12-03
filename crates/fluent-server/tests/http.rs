@@ -184,33 +184,6 @@ async fn oidc_refetches_the_jwks_for_an_unknown_kid() {
 }
 
 #[tokio::test]
-async fn a_session_belongs_to_the_principal_that_initialized_it() {
-    let (a, _) = keys();
-    let issuer = issuer(&[a], 1).await;
-    let server = oidc_server(&issuer).await;
-    let alice = a.sign(&claims("alice"));
-    let bob = a.sign(&claims("bob"));
-
-    let (_, session) = server.initialize(Some(&alice)).await;
-    let reply = rpc_reply(
-        server
-            .post_mcp(&list_tools(), Some(&bob), session.as_deref())
-            .await,
-    )
-    .await;
-    assert!(reply.get("error").is_some(), "{reply}");
-    assert!(reply.get("result").is_none(), "{reply}");
-
-    let reply = rpc_reply(
-        server
-            .post_mcp(&list_tools(), Some(&alice), session.as_deref())
-            .await,
-    )
-    .await;
-    assert!(reply["result"]["tools"].is_array(), "{reply}");
-}
-
-#[tokio::test]
 async fn oidc_serves_the_protected_resource_metadata() {
     let (a, _) = keys();
     let issuer = issuer(&[a], 0).await;

@@ -3,14 +3,16 @@
 //!
 //! | Route | Authenticated | Serves |
 //! |---|---|---|
-//! | `/mcp` | yes | MCP over Streamable HTTP, one [`FluentHandler`] per session |
+//! | `POST /mcp` | yes | MCP over Streamable HTTP, one [`FluentHandler`] per request |
 //! | `GET /healthz` | no | `{"status": "ok", "version": …}` |
 //! | `GET /.well-known/oauth-protected-resource` | no | RFC 9728 metadata, `oidc` mode only |
 //! | `GET /metrics` | [`MetricsAccess`] | the [service measurements](crate::metrics) |
 //!
 //! With a [`Site`], its routes are served too.
 //!
-//! Sessions live in memory. A request body may be at most
+//! Requests are served without sessions: each one is authenticated, scoped
+//! and limited on its own, so a restart is invisible to clients. `GET` and
+//! `DELETE` on `/mcp` are `405`. A request body may be at most
 //! [`MAX_BODY_BYTES`]. The `Host` header must name a loopback address, the
 //! listen address or the public URL's host.
 
@@ -19,6 +21,7 @@ pub mod auth;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Context;
 use axum::extract::{ConnectInfo, State};
@@ -27,7 +30,7 @@ use axum::routing::get;
 use axum::{Json, Router, middleware};
 use fluent_core::Config;
 use http::{HeaderMap, HeaderValue, StatusCode, header};
-use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
+use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 use serde_json::json;
 use subtle::ConstantTimeEq;
@@ -47,6 +50,7 @@ pub struct HttpServer {
     listener: TcpListener,
     router: Router,
     cancel: CancellationToken,
+    cutoff: Duration,
 }
 
 impl HttpServer {
@@ -97,6 +101,7 @@ impl HttpServer {
             listener,
             router,
             cancel,
+            cutoff: Duration::from_secs(config.limits.global_cutoff_secs),
         })
     }
 
@@ -106,20 +111,25 @@ impl HttpServer {
         self.listener.local_addr()
     }
 
-    /// Serves until `shutdown` completes, then ends every MCP session and
-    /// waits for requests in flight.
+    /// Serves until `shutdown` completes, then stops accepting requests and
+    /// waits for those in flight; any still running after
+    /// `limits.global_cutoff_secs` are cancelled.
     pub async fn run(
         self,
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> anyhow::Result<()> {
         let cancel = self.cancel;
+        let cutoff = self.cutoff;
         let app = self
             .router
             .into_make_service_with_connect_info::<SocketAddr>();
         axum::serve(self.listener, app)
             .with_graceful_shutdown(async move {
                 shutdown.await;
-                cancel.cancel();
+                tokio::spawn(async move {
+                    tokio::time::sleep(cutoff).await;
+                    cancel.cancel();
+                });
             })
             .await
             .context("serving HTTP")
@@ -139,12 +149,14 @@ pub fn router(
     let auth = Arc::new(auth);
     let handler = Arc::new(handler);
     let config = StreamableHttpServerConfig::default()
+        .with_legacy_session_mode(false)
+        .with_json_response(true)
         .with_allowed_hosts(allowed_hosts)
         .with_max_request_body_bytes(MAX_BODY_BYTES)
         .with_cancellation_token(cancel);
     let mcp = StreamableHttpService::new(
-        move || Ok(handler.for_session()),
-        Arc::new(LocalSessionManager::default()),
+        move || Ok(handler.for_request()),
+        Arc::new(NeverSessionManager::default()),
         config,
     );
 

@@ -184,7 +184,7 @@ async fn serves_the_catalog_over_stdio() {
         let info = &init["result"];
         assert_eq!(info["serverInfo"]["name"], "tx3-fluent", "{init}");
         assert_eq!(info["serverInfo"]["version"], env!("CARGO_PKG_VERSION"));
-        assert_eq!(info["capabilities"]["tools"]["listChanged"], true);
+        assert_eq!(info["capabilities"]["tools"]["listChanged"], false);
         let instructions = info["instructions"].as_str().expect("instructions");
         assert!(instructions.starts_with("Tx3 Fluent prepares UNSIGNED"));
 

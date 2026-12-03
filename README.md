@@ -250,7 +250,7 @@ stdout carries only MCP messages. Rejected bundles are logged and do not stop th
 catalog whose tools cannot be built (see [Tool catalog](#tool-catalog)) stops
 the server at startup.
 
-Every session sees every loaded registration. The server lists the
+Every client sees every loaded registration. The server lists the
 [tool catalog](#tool-catalog) and calls a tool by name: a transaction tool
 prepares its transaction (see [Preparing transactions](#preparing-transactions)),
 `fluent_get_skill` returns the registration's skill (a `scope/name` must match
@@ -300,13 +300,16 @@ fluent serve --http --config fluent.toml
 
 `serve --http` serves the same MCP server over
 [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#streamable-http)
-on `[server].listen`, until SIGTERM or Ctrl-C; then it ends every session and
-waits for requests in flight. Sessions are kept in memory, so a restart ends
-them.
+on `[server].listen`, until SIGTERM or Ctrl-C; then it stops accepting
+requests and waits for those in flight, at most `limits.global_cutoff_secs`.
+It keeps no sessions, for every protocol version: `initialize` returns no
+`Mcp-Session-Id`, and each request is authenticated, scoped and limited on
+its own, so a restart is invisible to clients. Replies are JSON, or an event
+stream when the server sends a message before the result.
 
 | Route | Authenticated | Serves |
 | --- | --- | --- |
-| `/mcp` | yes | MCP: `POST` messages, `GET` the session's event stream, `DELETE` the session. |
+| `POST /mcp` | yes | MCP messages. `GET` and `DELETE` are `405` with `Allow: POST`. |
 | `GET /healthz` | no | `{"status": "ok", "version": "<crate version>"}`. |
 | `GET /.well-known/oauth-protected-resource` | no | [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728) metadata, `oidc` mode only; also under `…/mcp`. |
 | `GET /metrics` | loopback or token | Prometheus metrics; see [the operations guide](docs/operations.md#metrics). |
@@ -340,11 +343,10 @@ reads:
 ```
 
 The caller's `sub`, and `email` when the token has one, form its principal
-(`sub` is `token` in `token` mode). A session belongs to the principal that
-initialized it; a request on that session authenticated as anyone else is
-refused. Fluent drops the `Authorization` header once the request is
-authenticated and never logs a token. Every session still sees every loaded
-registration.
+(`sub` is `token` in `token` mode). Each request is served as the principal
+its own token names. Fluent drops the `Authorization` header once the request
+is authenticated and never logs a token. Every principal still sees every
+loaded registration.
 
 A request body may be at most 256 KiB (`413` otherwise). To guard against DNS
 rebinding, `/mcp` only answers a `Host` naming `localhost`, a loopback
@@ -390,7 +392,8 @@ client. Then:
    finds the issuer, and sends you through its sign-in. Complete it.
 4. After the server's tools change (new or updated registrations, or a
    changed selection on the [site](#companion-site)), refresh the connector
-   in ChatGPT's settings so it lists them again.
+   in ChatGPT's settings: ChatGPT keeps the list it last read, and the
+   server lists the current tools on the next `tools/list`.
 
 See OpenAI's [Connect from ChatGPT](https://developers.openai.com/plugins/deploy/connect-chatgpt)
 and the [MCP authorization specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization).
@@ -399,7 +402,7 @@ and the [MCP authorization specification](https://modelcontextprotocol.io/specif
 
 With `[site].enabled = true`, `fluent serve --http` also serves a small
 browser site where users sign in and choose the registrations their MCP
-sessions see. It requires `oidc` authentication and a `[store]`: users sign in
+clients see. It requires `oidc` authentication and a `[store]`: users sign in
 with the same issuer as `/mcp`, and their choices are the store's selections.
 Pages are server-rendered without scripts and share one stylesheet.
 
@@ -432,8 +435,9 @@ such cookie for ten minutes.
 A signed-in page without a session redirects to `/`. A revoked user is
 refused with `403` and their session cookie removed. Every form carries the
 session's CSRF token; a POST without it is refused with `403`. An unknown
-slug is `404`. Selection changes are announced to the user's open MCP
-sessions as `notifications/tools/list_changed`. With `[site].enabled = false`
+slug is `404`. A changed selection appears on the user's client's next
+`tools/list`; the server sends no `notifications/tools/list_changed`. With
+`[site].enabled = false`
 none of these routes exist (`404`).
 
 ![The landing page](docs/site/landing.png)
@@ -839,11 +843,11 @@ Nothing the engine logs contains an argument value or an API key.
 - `fluent_core::summary`: `decode(tx_hex) -> Summary { tx_hash, transaction }`.
 - `fluent_server::mcp`: `FluentHandler` (the rmcp `ServerHandler` over an
   `Arc<Catalog>`, an `Arc<Engine>` and a `ToolScope`), `ToolScope`
-  (`visible_slugs`, the registrations one session sees), `AllRegistrations`
+  (`visible_slugs`, the registrations one request sees), `AllRegistrations`
   (every loaded one), `INSTRUCTIONS` (at most 512 characters) and
-  `error_json`. `FluentHandler::for_session` gives each HTTP session its own
-  handler, whose `principal()` is the `Principal` that initialized it;
-  `request_principal` reads the one attached to a request.
+  `error_json`. `FluentHandler::for_request` gives each HTTP request its own
+  handler, whose `principal()` is the `Principal` that request authenticated
+  as; `request_principal` reads the one attached to a request.
 - `fluent_server::http`: `HttpServer` (`bind`, `local_addr`, `run`),
   `router`, `shutdown_signal` and `MAX_BODY_BYTES`; `http::auth`:
   `Authenticator`, the `require_auth` middleware, `Principal` (`sub`,

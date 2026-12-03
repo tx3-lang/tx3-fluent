@@ -84,24 +84,22 @@ async fn tool_calls_are_traced_without_values_or_credentials() {
     };
     let server = start_limited(&config, limits).await;
     let token = key.sign(&claims(SUBJECT));
-    let (status, session) = server.initialize(Some(&token)).await;
+    let (status, _) = server.initialize(Some(&token)).await;
     assert_eq!(status, 200);
-    let session = session.expect("a session id");
 
     let mut args = transfer_args();
     args["quantity"] = json!(QUANTITY);
-    let prepared = call(&server, &token, &session, TRANSFER_TOOL, args.clone()).await;
+    let prepared = call(&server, &token, TRANSFER_TOOL, args.clone()).await;
     assert_eq!(prepared["status"], "prepared_unsigned", "{prepared}");
     let mut invalid = args.clone();
     invalid["quantity"] = json!(BAD_QUANTITY);
-    let rejected = call(&server, &token, &session, TRANSFER_TOOL, invalid).await;
+    let rejected = call(&server, &token, TRANSFER_TOOL, invalid).await;
     assert_eq!(rejected["error"]["code"], "invalid_arguments", "{rejected}");
-    let exhausted = call(&server, &token, &session, TRANSFER_TOOL, args).await;
+    let exhausted = call(&server, &token, TRANSFER_TOOL, args).await;
     assert_eq!(exhausted["error"]["code"], "quota_exhausted", "{exhausted}");
     let address = call(
         &server,
         &token,
-        &session,
         "fluent_inspect_address",
         json!({ "address": RECEIVER }),
     )

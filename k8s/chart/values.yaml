@@ -82,7 +82,7 @@ ingress:
   tlsSecretName: ""
   annotations: {}
 
-# On SIGTERM the server ends its MCP sessions and waits for requests in
+# On SIGTERM the server stops accepting requests and waits for those in
 # flight; a call can run up to limits.global_cutoff_secs (45 s by default),
 # so the grace period must be longer.
 terminationGracePeriodSeconds: 60

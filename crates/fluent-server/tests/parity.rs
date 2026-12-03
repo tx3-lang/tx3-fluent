@@ -5,7 +5,7 @@
 //!
 //! Each mode is sent the same messages with the same JSON-RPC ids, so the
 //! only transport-specific parts are the framing (a stdout line, or an HTTP
-//! body or SSE event) and the HTTP session headers, which are left out; the
+//! body or SSE event) and the HTTP headers, which are left out; the
 //! message text itself must be equal byte for byte.
 //!
 //! The call prepares a transaction against a `wiremock` TRP resolver that
@@ -377,12 +377,12 @@ fn over_stdio(config: &Path, case: &Case) -> Exchange {
     }
 }
 
-/// An MCP session over HTTP at `url`, as `token`.
+/// An MCP client over HTTP at `url`, as `token`. The server keeps no
+/// session: every request stands alone.
 struct HttpSession {
     client: reqwest::Client,
     url: String,
     token: String,
-    session: String,
 }
 
 impl HttpSession {
@@ -391,20 +391,14 @@ impl HttpSession {
             .timeout(TIMEOUT)
             .build()
             .expect("HTTP client");
-        let mut session = HttpSession {
+        let session = HttpSession {
             client,
             url: url.to_string(),
             token: token.to_string(),
-            session: String::new(),
         };
         let response = session.post(&initialize()).await;
         assert_eq!(response.status(), 200, "initialize");
-        session.session = response
-            .headers()
-            .get("mcp-session-id")
-            .and_then(|v| v.to_str().ok())
-            .expect("a session id")
-            .to_string();
+        assert!(response.headers().get("mcp-session-id").is_none());
         let init = reply_text(response).await;
         assert!(init.contains("\"result\""), "{init}");
         let ack = session
@@ -415,19 +409,16 @@ impl HttpSession {
     }
 
     async fn post(&self, message: &Value) -> reqwest::Response {
-        let mut request = self
-            .client
+        self.client
             .post(&self.url)
             .header("content-type", "application/json")
             .header("accept", "application/json, text/event-stream")
             .header("authorization", format!("Bearer {}", self.token))
-            .body(message.to_string());
-        if !self.session.is_empty() {
-            request = request
-                .header("mcp-session-id", &self.session)
-                .header("mcp-protocol-version", common::PROTOCOL_VERSION);
-        }
-        request.send().await.expect("POST /mcp")
+            .header("mcp-protocol-version", common::PROTOCOL_VERSION)
+            .body(message.to_string())
+            .send()
+            .await
+            .expect("POST /mcp")
     }
 
     /// The raw text of the reply to `message`.

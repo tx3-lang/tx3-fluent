@@ -1,6 +1,7 @@
 //! `fluent serve --http` with `oidc` authentication and a `[store]`, in
 //! process: each user sees and calls only the registrations they selected, at
-//! the revision they selected; revocation and restarts.
+//! the revision they selected; revocation and restarts. The server keeps no
+//! sessions, so every request is scoped by its own token.
 
 mod common;
 
@@ -57,8 +58,13 @@ impl Site {
     /// Starts a server over the bundles as they are now, the way
     /// `fluent serve --http` does with a `[store]`.
     async fn start(&self) -> Hosted {
+        self.start_on(0).await.expect("bind")
+    }
+
+    /// Starts as [`Site::start`] does, on loopback port `port`.
+    async fn start_on(&self, port: u16) -> anyhow::Result<Hosted> {
         let text = format!(
-            "[server]\nlisten = \"127.0.0.1:0\"\npublic_url = \"{PUBLIC_URL}\"\n\n\
+            "[server]\nlisten = \"127.0.0.1:{port}\"\npublic_url = \"{PUBLIC_URL}\"\n\n\
              [registrations]\ndir = {}\n\n\
              [networks.preprod]\ntrp_url = \"http://127.0.0.1:9\"\n\n\
              [store]\nsqlite_path = {}\n\n\
@@ -77,11 +83,26 @@ impl Site {
         let store = Store::open(&self.store_path()).await.expect("open store");
         let scoping = Arc::new(UserScopes::new(store.clone(), Arc::clone(&catalog)));
         let handler = FluentHandler::new(Arc::clone(&catalog), engine, scoping).expect("handler");
-        let server = Running::start_with(&config, handler).await;
-        Hosted {
+        let server = Running::try_start_with(&config, handler).await?;
+        Ok(Hosted {
             server,
             store,
             catalog,
+        })
+    }
+
+    /// Starts on `port` once the previous server there has let it go.
+    async fn restart_on(&self, port: u16) -> Hosted {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            match self.start_on(port).await {
+                Ok(hosted) => return hosted,
+                Err(err) if tokio::time::Instant::now() < deadline => {
+                    println!("port {port} not free yet: {err:#}");
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                Err(err) => panic!("rebinding port {port}: {err:#}"),
+            }
         }
     }
 }
@@ -103,22 +124,19 @@ impl Hosted {
             .expect("select");
     }
 
-    /// Opens a session as `sub`; its token and session id.
-    async fn session(&self, sub: &str) -> (String, String) {
+    /// Initializes as `sub`, as a client on protocol `2025-06-18` does; the
+    /// token it then sends with every request.
+    async fn connect(&self, sub: &str) -> String {
         let token = keys().0.sign(&claims(sub));
         let (status, session) = self.server.initialize(Some(&token)).await;
         assert_eq!(status, 200, "{sub}");
-        (token, session.expect("a session id"))
+        assert_eq!(session, None, "no Mcp-Session-Id");
+        token
     }
 
-    /// The tool names `tools/list` returns in `session`.
-    async fn listed(&self, (token, session): &(String, String)) -> BTreeSet<String> {
-        let reply = rpc_reply(
-            self.server
-                .post_mcp(&list_tools(), Some(token), Some(session))
-                .await,
-        )
-        .await;
+    /// The tool names `tools/list` returns as `token`.
+    async fn listed(&self, token: &str) -> BTreeSet<String> {
+        let reply = rpc_reply(self.server.post_mcp(&list_tools(), Some(token), None).await).await;
         reply["result"]["tools"]
             .as_array()
             .unwrap_or_else(|| panic!("a tool list: {reply}"))
@@ -149,11 +167,11 @@ impl Hosted {
         reply["result"].clone()
     }
 
-    /// The tool result of calling `name` with `args` in `session`.
-    async fn call(&self, (token, session): &(String, String), name: &str, args: Value) -> Value {
+    /// The tool result of calling `name` with `args` as `token`.
+    async fn call(&self, token: &str, name: &str, args: Value) -> Value {
         let reply = rpc_reply(
             self.server
-                .post_mcp(&call_tool(name, args), Some(token), Some(session))
+                .post_mcp(&call_tool(name, args), Some(token), None)
                 .await,
         )
         .await;
@@ -213,29 +231,6 @@ fn any_tool(catalog: &Catalog, slug: &str) -> String {
 }
 
 #[tokio::test]
-async fn two_users_see_disjoint_tool_lists() {
-    let site = Site::new().await;
-    let hosted = site.start().await;
-    hosted.select("alice", STRIKE).await;
-    hosted.select("bob", TRANSFER).await;
-
-    let alice = hosted.listed(&hosted.session("alice").await).await;
-    let bob = hosted.listed(&hosted.session("bob").await).await;
-    let carol = hosted.listed(&hosted.session("carol").await).await;
-    println!("alice (selected {STRIKE}) sees: {alice:?}");
-    println!("bob (selected {TRANSFER}) sees: {bob:?}");
-    println!("carol (selected nothing) sees: {carol:?}");
-
-    assert_eq!(alice, with_fixed(&tools_of(&hosted.catalog, STRIKE)));
-    assert_eq!(bob, with_fixed(&tools_of(&hosted.catalog, TRANSFER)));
-    assert_eq!(carol, fixed_tools());
-    let fixed = fixed_tools();
-    let alice_only: BTreeSet<_> = alice.difference(&fixed).collect();
-    let bob_only: BTreeSet<_> = bob.difference(&fixed).collect();
-    assert!(alice_only.is_disjoint(&bob_only));
-}
-
-#[tokio::test]
 async fn a_sessionless_client_sees_and_calls_its_own_selection() {
     // From protocol 2026-07-28 a client sends no `initialize` and holds no
     // session: every request stands alone and must be scoped by its own token.
@@ -274,7 +269,7 @@ async fn calling_an_unselected_tool_is_registration_unavailable() {
     let site = Site::new().await;
     let hosted = site.start().await;
     hosted.select("alice", STRIKE).await;
-    let alice = hosted.session("alice").await;
+    let alice = hosted.connect("alice").await;
 
     let result = hosted
         .call(&alice, &any_tool(&hosted.catalog, TRANSFER), json!({}))
@@ -315,7 +310,7 @@ async fn a_revision_bump_hides_the_registration_until_selected_again() {
 
     let hosted = site.start().await;
     assert_ne!(hosted.catalog.get(STRIKE).unwrap().revision(), before);
-    let alice = hosted.session("alice").await;
+    let alice = hosted.connect("alice").await;
     assert_eq!(
         hosted.listed(&alice).await,
         with_fixed(&tools_of(&hosted.catalog, TRANSFER))
@@ -344,7 +339,7 @@ async fn a_revision_bump_hides_the_registration_until_selected_again() {
         ]
     );
 
-    // Selecting it again at the new revision shows it in the same session.
+    // Selecting it again at the new revision shows it to the same client.
     hosted.select("alice", STRIKE).await;
     assert_eq!(
         hosted.listed(&alice).await,
@@ -367,7 +362,7 @@ async fn a_removed_registration_disappears() {
 
     std::fs::remove_dir_all(site.registrations().join(STRIKE)).expect("remove bundle");
     let hosted = site.start().await;
-    let alice = hosted.session("alice").await;
+    let alice = hosted.connect("alice").await;
     assert_eq!(hosted.listed(&alice).await, fixed_tools());
     let selection = &hosted.store.list_selections("alice").await.unwrap()[0];
     assert_eq!(selection.status(&hosted.catalog), SelectionStatus::Removed);
@@ -375,54 +370,11 @@ async fn a_removed_registration_disappears() {
     let reply = rpc_reply(
         hosted
             .server
-            .post_mcp(
-                &call_tool(&removed, json!({})),
-                Some(&alice.0),
-                Some(&alice.1),
-            )
+            .post_mcp(&call_tool(&removed, json!({})), Some(&alice), None)
             .await,
     )
     .await;
     assert!(reply.get("error").is_some(), "{reply}");
-}
-
-#[tokio::test]
-async fn revocation_empties_the_list_and_rejects_calls() {
-    let site = Site::new().await;
-    let hosted = site.start().await;
-    hosted.select("alice", STRIKE).await;
-    let open = hosted.session("alice").await;
-    assert_eq!(
-        hosted.listed(&open).await,
-        with_fixed(&tools_of(&hosted.catalog, STRIKE))
-    );
-
-    // Revoked through another handle on the file, as `fluent admin revoke`
-    // does: the open session loses its tools on its next request.
-    let admin = Store::open(&site.store_path()).await.expect("open store");
-    admin.revoke("alice").await.expect("revoke");
-
-    assert!(hosted.listed(&open).await.is_empty());
-    for (name, args) in [
-        (any_tool(&hosted.catalog, STRIKE), json!({})),
-        (
-            "fluent_inspect_address".to_string(),
-            json!({"address": "x"}),
-        ),
-    ] {
-        let result = hosted.call(&open, &name, args).await;
-        assert_eq!(error_code(&result), "unauthorized", "{name}");
-    }
-    let fresh = hosted.session("alice").await;
-    assert!(hosted.listed(&fresh).await.is_empty());
-
-    // Others are unaffected.
-    hosted.select("bob", STRIKE).await;
-    let bob = hosted.session("bob").await;
-    assert_eq!(
-        hosted.listed(&bob).await,
-        with_fixed(&tools_of(&hosted.catalog, STRIKE))
-    );
 }
 
 #[tokio::test]
@@ -434,50 +386,134 @@ async fn selections_survive_a_restart() {
     drop(hosted);
 
     let hosted = site.start().await;
-    let alice = hosted.session("alice").await;
+    let alice = hosted.connect("alice").await;
     assert_eq!(hosted.listed(&alice).await, expected);
     let user = hosted.store.user("alice").await.unwrap().expect("a user");
     assert_eq!(user.email.as_deref(), Some("alice@example.com"));
 }
 
 #[tokio::test]
-async fn a_selection_change_notifies_the_users_open_sessions() {
+async fn initialize_gives_no_session_and_later_requests_need_none() {
     let site = Site::new().await;
     let hosted = site.start().await;
-    let (token, session) = hosted.session("alice").await;
-
-    let stream = hosted
-        .server
-        .client
-        .get(hosted.server.url("/mcp"))
-        .header("accept", "text/event-stream")
-        .header("authorization", format!("Bearer {token}"))
-        .header("mcp-session-id", &session)
-        .header("mcp-protocol-version", PROTOCOL_VERSION)
-        .send()
-        .await
-        .expect("GET /mcp");
-    assert_eq!(stream.status(), 200);
-
-    // Someone else's change is not announced to alice.
-    let mut stream = stream;
-    let mut seen = String::new();
-    hosted.select("bob", STRIKE).await;
-    let quiet = tokio::time::Instant::now() + Duration::from_millis(500);
-    while let Ok(chunk) = tokio::time::timeout_at(quiet, stream.chunk()).await {
-        let chunk = chunk.expect("stream chunk").expect("stream open");
-        seen.push_str(&String::from_utf8_lossy(&chunk));
-    }
-    assert!(!seen.contains("notifications/tools/list_changed"), "{seen}");
-
     hosted.select("alice", STRIKE).await;
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    while !seen.contains("notifications/tools/list_changed") {
-        let chunk = tokio::time::timeout_at(deadline, stream.chunk())
+    let token = keys().0.sign(&claims("alice"));
+
+    let response = hosted
+        .server
+        .post_mcp(&initialize(), Some(&token), None)
+        .await;
+    assert_eq!(response.status(), 200);
+    assert!(response.headers().get("mcp-session-id").is_none());
+    let reply = rpc_reply(response).await;
+    assert_eq!(
+        reply["result"]["protocolVersion"], PROTOCOL_VERSION,
+        "{reply}"
+    );
+    assert_eq!(
+        reply["result"]["capabilities"]["tools"]["listChanged"],
+        json!(false),
+        "{reply}"
+    );
+
+    assert_eq!(
+        hosted.listed(&token).await,
+        with_fixed(&tools_of(&hosted.catalog, STRIKE))
+    );
+    let result = hosted
+        .call(&token, "fluent_get_skill", json!({"protocol": STRIKE}))
+        .await;
+    assert_ne!(result["isError"], json!(true), "{result}");
+}
+
+#[tokio::test]
+async fn get_and_delete_on_mcp_are_not_allowed() {
+    let site = Site::new().await;
+    let hosted = site.start().await;
+    let token = keys().0.sign(&claims("alice"));
+
+    for method in [reqwest::Method::GET, reqwest::Method::DELETE] {
+        let response = hosted
+            .server
+            .client
+            .request(method.clone(), hosted.server.url("/mcp"))
+            .header("accept", "text/event-stream")
+            .header("authorization", format!("Bearer {token}"))
+            .header("mcp-protocol-version", PROTOCOL_VERSION)
+            .send()
             .await
-            .expect("a notification before the deadline")
-            .expect("stream chunk")
-            .expect("stream open");
-        seen.push_str(&String::from_utf8_lossy(&chunk));
+            .expect("request /mcp");
+        assert_eq!(response.status(), 405, "{method}");
+        assert_eq!(
+            response.headers().get("allow").map(|v| v.to_str().unwrap()),
+            Some("POST"),
+            "{method}"
+        );
     }
+}
+
+#[tokio::test]
+async fn interleaved_users_see_their_own_tools_and_revocation_is_immediate() {
+    let site = Site::new().await;
+    let hosted = site.start().await;
+    hosted.select("alice", STRIKE).await;
+    hosted.select("bob", TRANSFER).await;
+    let alice = hosted.connect("alice").await;
+    let bob = hosted.connect("bob").await;
+    let carol = hosted.connect("carol").await;
+    let alice_sees = with_fixed(&tools_of(&hosted.catalog, STRIKE));
+    let bob_sees = with_fixed(&tools_of(&hosted.catalog, TRANSFER));
+
+    // Interleaved on the same server: each request is scoped by its token.
+    for _ in 0..3 {
+        assert_eq!(hosted.listed(&alice).await, alice_sees);
+        assert_eq!(hosted.listed(&bob).await, bob_sees);
+        assert_eq!(hosted.listed(&carol).await, fixed_tools());
+    }
+    let fixed = fixed_tools();
+    let alice_only: BTreeSet<_> = alice_sees.difference(&fixed).collect();
+    let bob_only: BTreeSet<_> = bob_sees.difference(&fixed).collect();
+    assert!(alice_only.is_disjoint(&bob_only));
+    let result = hosted
+        .call(&bob, &any_tool(&hosted.catalog, STRIKE), json!({}))
+        .await;
+    assert_eq!(error_code(&result), "registration_unavailable");
+
+    // Revoked through another handle on the file, as `fluent admin revoke`
+    // does: alice's next request fails, whatever came before it.
+    let admin = Store::open(&site.store_path()).await.expect("open store");
+    admin.revoke("alice").await.expect("revoke");
+    for (name, args) in [
+        (any_tool(&hosted.catalog, STRIKE), json!({})),
+        (
+            "fluent_inspect_address".to_string(),
+            json!({"address": "x"}),
+        ),
+    ] {
+        let result = hosted.call(&alice, &name, args).await;
+        assert_eq!(error_code(&result), "unauthorized", "{name}");
+    }
+    assert!(hosted.listed(&alice).await.is_empty());
+    assert_eq!(hosted.listed(&bob).await, bob_sees);
+}
+
+#[tokio::test]
+async fn a_restart_is_invisible_to_an_initialized_client() {
+    let site = Site::new().await;
+    let hosted = site.start().await;
+    hosted.select("alice", STRIKE).await;
+    let alice = hosted.connect("alice").await;
+    let port = hosted.server.port;
+    drop(hosted);
+
+    // Same port, same store; the client does not initialize again.
+    let hosted = site.restart_on(port).await;
+    let result = hosted
+        .call(&alice, "fluent_get_skill", json!({"protocol": STRIKE}))
+        .await;
+    assert_ne!(result["isError"], json!(true), "{result}");
+    assert_eq!(
+        hosted.listed(&alice).await,
+        with_fixed(&tools_of(&hosted.catalog, STRIKE))
+    );
 }

@@ -275,8 +275,9 @@ docker restart fluent            # or: docker compose restart fluent
 ```
 
 A stdio client restarts the server when you restart the client or reconnect
-the server. Sessions live in memory, so a restart ends them; clients
-reconnect and list the tools again.
+the server. Over HTTP the server keeps no sessions, so a restart is invisible
+to clients: their next request is served without initializing again, and
+their next `tools/list` shows the reloaded tools.
 
 ## Upgrading
 

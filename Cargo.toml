@@ -39,7 +39,7 @@ rmcp = { version = "=3.4.1", features = [
 ] }
 axum = "0.8"
 http = "1"
-# Cancels the streamable HTTP service's sessions on shutdown.
+# Cancels the streamable HTTP service's requests still running at shutdown.
 tokio-util = "0.7"
 # Fetches the OIDC issuer's JWKS.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }

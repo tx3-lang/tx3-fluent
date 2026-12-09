@@ -137,6 +137,7 @@ pub async fn bind(config: &Config) -> anyhow::Result<HttpServer> {
 /// A server running in the background until dropped.
 pub struct Running {
     pub base: String,
+    pub port: u16,
     pub client: reqwest::Client,
     stop: Option<oneshot::Sender<()>>,
 }
@@ -157,9 +158,26 @@ impl Running {
         handler: FluentHandler,
         site: Option<Site>,
     ) -> Running {
-        let server = HttpServer::bind_with_site(config, handler, site)
+        Running::try_start_with_site(config, handler, site)
             .await
-            .expect("bind");
+            .expect("bind")
+    }
+
+    /// Starts as [`Running::start_with`] does; fails when the listen
+    /// address cannot be bound.
+    pub async fn try_start_with(
+        config: &Config,
+        handler: FluentHandler,
+    ) -> anyhow::Result<Running> {
+        Running::try_start_with_site(config, handler, None).await
+    }
+
+    async fn try_start_with_site(
+        config: &Config,
+        handler: FluentHandler,
+        site: Option<Site>,
+    ) -> anyhow::Result<Running> {
+        let server = HttpServer::bind_with_site(config, handler, site).await?;
         let addr: SocketAddr = server.local_addr().expect("local address");
         let (stop, stopped) = oneshot::channel::<()>();
         tokio::spawn(server.run(async {
@@ -169,19 +187,27 @@ impl Running {
             .timeout(Duration::from_secs(20))
             .build()
             .expect("HTTP client");
-        Running {
+        Ok(Running {
             base: format!("http://{addr}"),
+            port: addr.port(),
             client,
             stop: Some(stop),
-        }
+        })
+    }
+
+    /// Takes the signal that stops the server, so a test can send it while
+    /// requests are in flight.
+    pub fn stopper(&mut self) -> oneshot::Sender<()> {
+        self.stop.take().expect("the server is still running")
     }
 
     pub fn url(&self, path: &str) -> String {
         format!("{}{path}", self.base)
     }
 
-    /// POSTs one JSON-RPC message to `/mcp`, with `token` as the bearer and
-    /// `session` as the MCP session.
+    /// POSTs one JSON-RPC message to `/mcp` on protocol [`PROTOCOL_VERSION`],
+    /// with `token` as the bearer and, when given, `session` as an
+    /// `Mcp-Session-Id` the server ignores.
     pub async fn post_mcp(
         &self,
         message: &Value,
@@ -193,14 +219,13 @@ impl Running {
             .post(self.url("/mcp"))
             .header("content-type", "application/json")
             .header("accept", "application/json, text/event-stream")
+            .header("mcp-protocol-version", PROTOCOL_VERSION)
             .body(message.to_string());
         if let Some(token) = token {
             request = request.header("authorization", format!("Bearer {token}"));
         }
         if let Some(session) = session {
-            request = request
-                .header("mcp-session-id", session)
-                .header("mcp-protocol-version", PROTOCOL_VERSION);
+            request = request.header("mcp-session-id", session);
         }
         request.send().await.expect("POST /mcp")
     }
@@ -236,7 +261,9 @@ impl Running {
             .expect("POST /mcp")
     }
 
-    /// Initializes a session as `token`; the response and its session id.
+    /// Initializes as `token` and acknowledges it; the response status and
+    /// the `Mcp-Session-Id` it carried, which a sessionless server never
+    /// sends.
     pub async fn initialize(&self, token: Option<&str>) -> (reqwest::StatusCode, Option<String>) {
         let response = self.post_mcp(&initialize(), token, None).await;
         let status = response.status();
@@ -248,9 +275,8 @@ impl Running {
         if status.is_success() {
             let reply = rpc_reply(response).await;
             assert!(reply.get("result").is_some(), "{reply}");
-            let session = session.as_deref().expect("a session id");
             let initialized = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
-            let ack = self.post_mcp(&initialized, token, Some(session)).await;
+            let ack = self.post_mcp(&initialized, token, None).await;
             assert!(ack.status().is_success(), "{}", ack.status());
         }
         (status, session)
@@ -386,17 +412,11 @@ pub fn tool_result(reply: &Value) -> Value {
     }
 }
 
-/// Calls `name` with `arguments` in `session` as `token`.
-pub async fn call(
-    server: &Running,
-    token: &str,
-    session: &str,
-    name: &str,
-    arguments: Value,
-) -> Value {
+/// Calls `name` with `arguments` as `token`.
+pub async fn call(server: &Running, token: &str, name: &str, arguments: Value) -> Value {
     let reply = rpc_reply(
         server
-            .post_mcp(&call_tool(name, arguments), Some(token), Some(session))
+            .post_mcp(&call_tool(name, arguments), Some(token), None)
             .await,
     )
     .await;

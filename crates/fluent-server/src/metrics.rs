@@ -7,7 +7,6 @@
 //! | `fluent_prepare_duration_seconds` | histogram | `registration`, `tx`, `outcome` | Their duration, limits included. |
 //! | `fluent_quota_rejections_total` | counter | | Calls refused as `quota_exhausted`. |
 //! | `fluent_inflight_resolutions` | gauge | | Preparations holding a slot. |
-//! | `fluent_sessions_active` | gauge | | Initialized MCP sessions. |
 //! | `process_*` | | | CPU seconds, resident and virtual memory, threads and file descriptors of the process. |
 //!
 //! Labels are catalog identifiers and error codes only, so their
@@ -30,8 +29,6 @@ pub const PREPARE_DURATION: &str = "fluent_prepare_duration_seconds";
 pub const QUOTA_REJECTIONS: &str = "fluent_quota_rejections_total";
 /// Preparations currently holding a slot.
 pub const INFLIGHT: &str = "fluent_inflight_resolutions";
-/// Initialized MCP sessions.
-pub const SESSIONS: &str = "fluent_sessions_active";
 
 /// Histogram buckets for [`PREPARE_DURATION`], in seconds: from a cache-fast
 /// answer to the default global cutoff.
@@ -88,12 +85,10 @@ pub fn install() -> &'static Metrics {
             "Transaction tool calls refused as quota_exhausted."
         );
         describe_gauge!(INFLIGHT, "Preparations holding a resolution slot.");
-        describe_gauge!(SESSIONS, "Initialized MCP sessions.");
         // Series without labels exist from the start, so a scrape shows
         // zero rather than nothing.
         counter!(QUOTA_REJECTIONS).increment(0);
         gauge!(INFLIGHT).increment(0.0);
-        gauge!(SESSIONS).increment(0.0);
 
         let process = Collector::default();
         process.describe();
@@ -131,23 +126,5 @@ impl Inflight {
 impl Drop for Inflight {
     fn drop(&mut self) {
         gauge!(INFLIGHT).decrement(1.0);
-    }
-}
-
-/// Counts one session in [`SESSIONS`] while it lives.
-#[derive(Debug)]
-pub struct Session(());
-
-impl Session {
-    /// Starts counting.
-    pub fn start() -> Session {
-        gauge!(SESSIONS).increment(1.0);
-        Session(())
-    }
-}
-
-impl Drop for Session {
-    fn drop(&mut self) {
-        gauge!(SESSIONS).decrement(1.0);
     }
 }

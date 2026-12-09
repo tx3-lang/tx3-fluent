@@ -19,8 +19,9 @@ so a missing value fails at render rather than deploying a half-configured
 server. The values that look arbitrary carry their reason in the file.
 What the chart decides for every instance:
 
-- **One replica, `Recreate`.** MCP sessions live in the process's memory and
-  the store is one SQLite file on an RWO volume.
+- **One replica, `Recreate`.** The store is one SQLite file on an RWO
+  volume. The server keeps no MCP sessions, so a restart is invisible to
+  clients.
 - **Configuration and bundles from one ConfigMap**, mounted read-only at
   `/etc/fluent`: `fluent.toml` from `config`, and each bundle from
   `registrations.<slug>.{registration,skill}` at

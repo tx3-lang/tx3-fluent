@@ -130,15 +130,9 @@ async fn prepares_a_hosted_transfer_for_a_selected_user() {
     let server = Running::start_with(&config, handler).await;
 
     let token = keys().0.sign(&claims(TEST_USER));
-    let (status, session) = server.initialize(Some(&token)).await;
+    let (status, _) = server.initialize(Some(&token)).await;
     assert_eq!(status, 200);
-    let session = session.expect("a session id");
-    let listed = rpc_reply(
-        server
-            .post_mcp(&list_tools(), Some(&token), Some(&session))
-            .await,
-    )
-    .await;
+    let listed = rpc_reply(server.post_mcp(&list_tools(), Some(&token), None).await).await;
     assert!(
         listed.to_string().contains("\"transfer_preprod_transfer\""),
         "{listed}"
@@ -147,7 +141,6 @@ async fn prepares_a_hosted_transfer_for_a_selected_user() {
     let prepared = call(
         &server,
         &token,
-        &session,
         "transfer_preprod_transfer",
         json!({ "quantity": QUANTITY, "sender": sender, "receiver": receiver }),
     )

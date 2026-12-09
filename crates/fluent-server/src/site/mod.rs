@@ -1,5 +1,5 @@
 //! The companion site: signed-in users choose which registrations their MCP
-//! sessions see, and read how to connect ChatGPT.
+//! clients see, and read how to connect ChatGPT.
 //!
 //! | Route | Signed in | Serves |
 //! |---|---|---|
@@ -16,8 +16,8 @@
 //! page without a session redirects to `/`; a revoked user is refused with
 //! `403`. Every form carries the session's CSRF token, and a POST without it
 //! is refused with `403`. Selection changes go through
-//! [`Store::set_selection`], which announces them so the user's open MCP
-//! sessions get `notifications/tools/list_changed`.
+//! [`Store::set_selection`]; the user's MCP client sees them on its next
+//! `tools/list`.
 //!
 //! The site exists only when `[site].enabled = true`: [`Site::new`] returns
 //! `None` otherwise and none of these routes are served.

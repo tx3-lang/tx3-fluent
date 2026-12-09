@@ -9,9 +9,8 @@ metadata:
   labels:
     {{- include "tx3-fluent.labels" . | nindent 4 }}
 spec:
-  # One replica, Recreate: MCP sessions live in the process's memory, so a
-  # second replica cannot serve a session the first one started, and the
-  # SQLite store is one file on an RWO volume that two pods must never share.
+  # One replica, Recreate: the SQLite store is one file on an RWO volume that
+  # two pods must never share. The server keeps no MCP sessions.
   replicas: 1
   strategy:
     type: Recreate

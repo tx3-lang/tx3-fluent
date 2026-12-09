@@ -7,18 +7,20 @@
 
     load_run.py drive --url http://127.0.0.1:8080 --token $FLUENT_API_TOKEN \
         --clients 50 --calls 10
-        Opens one MCP session per client, then has every client call the
-        transfer tool `--calls` times at once, and prints the latency
-        histogram, the outcomes and the server's `fluent_*` metrics.
+        Initializes each client, then has every client call the transfer tool
+        `--calls` times at once, and prints the latency histogram, the
+        outcomes and the server's `fluent_*` metrics.
 
-Each client has its own session and numbers its requests, because concurrent
-requests sharing a JSON-RPC id in one session are not answered reliably. MCP
-failures are tool results inside HTTP 200 responses, so outcomes are read
-from the results, not from HTTP statuses.
+The server keeps no sessions: a client sends no `Mcp-Session-Id`, and every
+request stands alone. Every request still gets a JSON-RPC id unique across
+the run, so replies cannot be confused. MCP failures are tool results inside
+HTTP 200 responses, so outcomes are read from the results, not from HTTP
+statuses.
 """
 
 import argparse
 import collections
+import itertools
 import json
 import pathlib
 import threading
@@ -33,6 +35,9 @@ SENDER = "addr_test1qrxchm0g4la6hqfd9wq6vuuldx7l20az52t7lvgpgujr8pvwmpzru5kuf4mp
 RECEIVER = "addr_test1qpwms9gqr76nar77cja9yq6dl44zdn3wflmd96h4wp3ae9yzg29hdhjxjuf3jpgqq2df60v0aq63dn96ey9mh6njcatsdynmak"
 PROTOCOL_VERSION = "2025-06-18"
 BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 45, float("inf")]
+# JSON-RPC ids, unique across every client of the run.
+REQUEST_IDS = itertools.count(1)
+REQUEST_IDS_LOCK = threading.Lock()
 
 
 def stub(port, delay):
@@ -65,32 +70,26 @@ class Client:
     def __init__(self, url, token):
         self.url = url.rstrip("/") + "/mcp"
         self.token = token
-        self.session = None
-        self.next_id = 0
 
     def post(self, message):
         headers = {
             "content-type": "application/json",
             "accept": "application/json, text/event-stream",
             "authorization": f"Bearer {self.token}",
+            "mcp-protocol-version": PROTOCOL_VERSION,
         }
-        if self.session:
-            headers["mcp-session-id"] = self.session
-            headers["mcp-protocol-version"] = PROTOCOL_VERSION
         request = urllib.request.Request(
             self.url, json.dumps(message).encode(), headers, method="POST"
         )
         with urllib.request.urlopen(request, timeout=120) as response:
-            session = response.headers.get("mcp-session-id")
             text = response.read().decode()
-        if session:
-            self.session = session
         return reply(text)
 
     def request(self, method, params):
-        self.next_id += 1
+        with REQUEST_IDS_LOCK:
+            request_id = next(REQUEST_IDS)
         return self.post(
-            {"jsonrpc": "2.0", "id": self.next_id, "method": method, "params": params}
+            {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
         )
 
     def initialize(self):
@@ -144,8 +143,8 @@ def wait_until_healthy(url, attempts=100):
 def drive(url, token, clients, calls, tool):
     arguments = {"quantity": 3_000_000, "sender": SENDER, "receiver": RECEIVER, "middleman": SENDER}
     wait_until_healthy(url)
-    sessions = [Client(url, token) for _ in range(clients)]
-    for client in sessions:
+    pool = [Client(url, token) for _ in range(clients)]
+    for client in pool:
         client.initialize()
 
     results = []
@@ -164,7 +163,7 @@ def drive(url, token, clients, calls, tool):
             with lock:
                 results.append((outcome, elapsed))
 
-    threads = [threading.Thread(target=run, args=(c,)) for c in sessions]
+    threads = [threading.Thread(target=run, args=(c,)) for c in pool]
     began = time.monotonic()
     for thread in threads:
         thread.start()

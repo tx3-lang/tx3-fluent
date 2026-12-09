@@ -67,7 +67,7 @@ enum Command {
     /// Serve the loaded registrations' tools over MCP. Logs go to stderr as
     /// JSON lines. Over HTTP with `oidc` authentication and a `[store]`, each
     /// user sees the registrations they selected, and chooses them on the site
-    /// when `[site].enabled`; otherwise every session sees every registration.
+    /// when `[site].enabled`; otherwise every client sees every registration.
     /// Transaction tools run under `[limits]`; over HTTP with a `[store]`, each
     /// principal's daily quota is enforced.
     #[command(group(ArgGroup::new("transport").required(true).args(["stdio", "http"])))]
@@ -93,8 +93,7 @@ enum Command {
 #[derive(Debug, Subcommand)]
 enum AdminCommand {
     /// Revoke a user: they see no tools and every call fails as
-    /// `unauthorized`, including in sessions already open. Prints the user
-    /// as JSON.
+    /// `unauthorized`, from their next request on. Prints the user as JSON.
     Revoke {
         /// Configuration file to load; `FLUENT_*` environment overrides apply.
         #[arg(long, value_name = "FILE")]
@@ -270,8 +269,8 @@ async fn serve(config: &Path, http: bool) -> anyhow::Result<ExitCode> {
         Some(store) if http => Some(Store::open(&store.sqlite_path).await?),
         _ => None,
     };
-    // The site shares the store with the scopes, so its selection changes
-    // reach open sessions as `tools/list_changed`.
+    // The site shares the store with the scopes, so a selection change shows
+    // on the user's next `tools/list`.
     let (scoping, site): (Arc<dyn Scoping>, Option<Site>) = match (&store, &loaded.auth) {
         (Some(store), AuthConfig::Oidc { .. }) => {
             tracing::info!("each user sees the registrations they selected");

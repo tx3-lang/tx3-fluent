@@ -20,13 +20,13 @@ fn env() -> [(&'static str, &'static str); 2] {
     ]
 }
 
-/// Starts a server against `trp_url` under `limits`, and opens a session.
-async fn start(trp_url: &str, limits: Limits) -> (Running, String) {
+/// Starts a server against `trp_url` under `limits`, and initializes.
+async fn start(trp_url: &str, limits: Limits) -> Running {
     let config = load_config(&limited_config_text(trp_url, ""), &env());
     let server = start_limited(&config, limits).await;
-    let (status, session) = server.initialize(Some(TOKEN)).await;
+    let (status, _) = server.initialize(Some(TOKEN)).await;
     assert_eq!(status, 200);
-    (server, session.expect("a session id"))
+    server
 }
 
 fn gate(max: usize, wait: Duration, cutoff: Duration) -> Gate {
@@ -48,13 +48,13 @@ async fn the_call_past_the_daily_quota_is_refused_with_its_reset_time() {
         gate: Gate::default(),
         quota: Some(Quota::new(store, 2)),
     };
-    let (server, session) = start(&trp.uri(), limits).await;
+    let server = start(&trp.uri(), limits).await;
 
     for _ in 0..2 {
-        let result = call(&server, TOKEN, &session, TRANSFER_TOOL, transfer_args()).await;
+        let result = call(&server, TOKEN, TRANSFER_TOOL, transfer_args()).await;
         assert_eq!(result["status"], "prepared_unsigned", "{result}");
     }
-    let refused = call(&server, TOKEN, &session, TRANSFER_TOOL, transfer_args()).await;
+    let refused = call(&server, TOKEN, TRANSFER_TOOL, transfer_args()).await;
     assert_eq!(code(&refused), "quota_exhausted", "{refused}");
     let details = &refused["error"]["details"];
     assert_eq!(details["limit"], 2);
@@ -68,7 +68,6 @@ async fn the_call_past_the_daily_quota_is_refused_with_its_reset_time() {
     let address = call(
         &server,
         TOKEN,
-        &session,
         "fluent_inspect_address",
         json!({ "address": RECEIVER }),
     )
@@ -83,16 +82,13 @@ async fn a_full_server_turns_calls_away_as_busy() {
         gate: gate(1, Duration::from_millis(200), Duration::from_secs(20)),
         quota: None,
     };
-    let (server, session) = start(&trp.uri(), limits).await;
-    // A second session, because the test's calls share one JSON-RPC id.
-    let (_, other) = server.initialize(Some(TOKEN)).await;
-    let other = other.expect("a session id");
+    let server = start(&trp.uri(), limits).await;
 
     let (first, second) = tokio::join!(
-        call(&server, TOKEN, &session, TRANSFER_TOOL, transfer_args()),
+        call(&server, TOKEN, TRANSFER_TOOL, transfer_args()),
         async {
             tokio::time::sleep(Duration::from_millis(300)).await;
-            call(&server, TOKEN, &other, TRANSFER_TOOL, transfer_args()).await
+            call(&server, TOKEN, TRANSFER_TOOL, transfer_args()).await
         },
     );
     assert_eq!(first["status"], "prepared_unsigned", "{first}");
@@ -100,8 +96,37 @@ async fn a_full_server_turns_calls_away_as_busy() {
     assert_eq!(second["error"]["details"]["reason"], "server_busy");
 
     // Once the slot frees up, calls are admitted again.
-    let third = call(&server, TOKEN, &session, TRANSFER_TOOL, transfer_args()).await;
+    let third = call(&server, TOKEN, TRANSFER_TOOL, transfer_args()).await;
     assert_eq!(third["status"], "prepared_unsigned", "{third}");
+}
+
+#[tokio::test]
+async fn a_call_in_flight_at_shutdown_finishes() {
+    // The global cutoff (45 s by default) bounds the wait, not this call.
+    let trp = resolver(Duration::from_millis(1500)).await;
+    let mut server = start(&trp.uri(), Limits::default()).await;
+    let stop = server.stopper();
+
+    let probe = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .expect("HTTP client");
+    let (result, fresh) = tokio::join!(
+        call(&server, TOKEN, TRANSFER_TOOL, transfer_args()),
+        async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let _ = stop.send(());
+            // While the call is still in flight, the server takes no new
+            // connection.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            probe.get(server.url("/healthz")).send().await
+        },
+    );
+    assert_eq!(result["status"], "prepared_unsigned", "{result}");
+    assert!(
+        fresh.as_ref().is_err_and(reqwest::Error::is_connect),
+        "{fresh:?}"
+    );
 }
 
 #[tokio::test]
@@ -120,11 +145,11 @@ async fn the_global_cutoff_fails_a_slow_call_as_a_resolver_timeout() {
         &env(),
     );
     let server = start_limited(&config, limits).await;
-    let (_, session) = server.initialize(Some(TOKEN)).await;
-    let session = session.expect("a session id");
+    let (status, _) = server.initialize(Some(TOKEN)).await;
+    assert_eq!(status, 200);
 
     let started = Instant::now();
-    let result = call(&server, TOKEN, &session, TRANSFER_TOOL, transfer_args()).await;
+    let result = call(&server, TOKEN, TRANSFER_TOOL, transfer_args()).await;
     assert_eq!(code(&result), "resolver_timeout", "{result}");
     assert!(
         started.elapsed() < Duration::from_secs(1),
@@ -136,8 +161,8 @@ async fn the_global_cutoff_fails_a_slow_call_as_a_resolver_timeout() {
 #[tokio::test]
 async fn metrics_show_every_series_after_one_call() {
     let trp = resolver(Duration::ZERO).await;
-    let (server, session) = start(&trp.uri(), Limits::default()).await;
-    let result = call(&server, TOKEN, &session, TRANSFER_TOOL, transfer_args()).await;
+    let server = start(&trp.uri(), Limits::default()).await;
+    let result = call(&server, TOKEN, TRANSFER_TOOL, transfer_args()).await;
     assert_eq!(result["status"], "prepared_unsigned", "{result}");
 
     let response = server
@@ -154,7 +179,6 @@ async fn metrics_show_every_series_after_one_call() {
         "fluent_prepare_duration_seconds_count{",
         "fluent_quota_rejections_total",
         "fluent_inflight_resolutions",
-        "fluent_sessions_active",
         "process_resident_memory_bytes",
         "process_cpu_seconds_total",
     ] {
@@ -168,7 +192,7 @@ async fn metrics_show_every_series_after_one_call() {
 #[tokio::test]
 async fn proxied_metrics_requests_need_a_token() {
     let trp = resolver(Duration::ZERO).await;
-    let (server, _) = start(&trp.uri(), Limits::default()).await;
+    let server = start(&trp.uri(), Limits::default()).await;
     let get = |token: Option<&str>| {
         let mut request = server
             .client

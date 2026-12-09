@@ -9,10 +9,8 @@
 //! every call fails as `unauthorized`.
 //!
 //! The migrations under `crates/fluent-server/migrations` are embedded and
-//! applied by [`Store::open`]. Changes made through a [`Store`] are announced
-//! to [`Store::subscribe`]rs by subject; changes another process makes to the
-//! same file, such as `fluent admin revoke`, take effect on the next request
-//! without an announcement.
+//! applied by [`Store::open`]. A change, whichever process makes it (the
+//! site, or `fluent admin revoke`), takes effect on the user's next request.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -24,7 +22,6 @@ use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
 use serde::Serialize;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions};
-use tokio::sync::broadcast;
 
 use crate::http::auth::Principal;
 use crate::mcp::{Scoping, ToolScope};
@@ -32,15 +29,11 @@ use crate::mcp::{Scoping, ToolScope};
 /// How long a write waits for another connection's lock before failing.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How many unannounced changes a slow subscriber may fall behind by.
-const CHANGES_CAPACITY: usize = 64;
-
 /// The persistent store of users and their selections. Cloning shares the
-/// connection pool and the change announcements.
+/// connection pool.
 #[derive(Clone)]
 pub struct Store {
     pool: SqlitePool,
-    changes: broadcast::Sender<String>,
 }
 
 /// A user known to the store.
@@ -132,19 +125,7 @@ impl Store {
             .run(&pool)
             .await
             .with_context(|| format!("migrating the store {}", path.display()))?;
-        let (changes, _) = broadcast::channel(CHANGES_CAPACITY);
-        Ok(Store { pool, changes })
-    }
-
-    /// Announces the subject of every selection change and revocation made
-    /// through this store.
-    pub fn subscribe(&self) -> broadcast::Receiver<String> {
-        self.changes.subscribe()
-    }
-
-    fn announce(&self, sub: &str) {
-        // Nobody listening is not a failure.
-        let _ = self.changes.send(sub.to_string());
+        Ok(Store { pool })
     }
 
     /// Records that `sub` authenticated, with `email` when the token had one.
@@ -228,7 +209,6 @@ impl Store {
             }
         }
         tx.commit().await.map_err(FluentError::internal)?;
-        self.announce(sub);
         Ok(())
     }
 
@@ -247,7 +227,6 @@ impl Store {
         .fetch_one(&self.pool)
         .await
         .map_err(FluentError::internal)?;
-        self.announce(sub);
         Ok(user)
     }
 
@@ -329,15 +308,15 @@ impl ToolScope for UserScope {
     }
 }
 
-/// Per-user scopes: each session sees what the principal that initialized
-/// it selected. A session without a principal sees nothing.
+/// Per-user scopes: each request sees what its principal selected. A request
+/// without a principal sees nothing.
 pub struct UserScopes {
     store: Store,
     catalog: Arc<Catalog>,
 }
 
 impl UserScopes {
-    /// Scopes sessions to the selections in `store` against `catalog`.
+    /// Scopes requests to the selections in `store` against `catalog`.
     pub fn new(store: Store, catalog: Arc<Catalog>) -> UserScopes {
         UserScopes { store, catalog }
     }
@@ -358,10 +337,6 @@ impl Scoping for UserScopes {
             Ok(scope)
         }
         .boxed()
-    }
-
-    fn changes(&self) -> Option<broadcast::Receiver<String>> {
-        Some(self.store.subscribe())
     }
 }
 
@@ -456,18 +431,5 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(days, [(11,)]);
-    }
-
-    #[tokio::test]
-    async fn changes_are_announced_by_subject() {
-        let (_dir, store) = store().await;
-        let mut changes = store.subscribe();
-        store
-            .set_selection("alice", "a", Select::On { revision: "r" })
-            .await
-            .unwrap();
-        store.revoke("bob").await.unwrap();
-        assert_eq!(changes.recv().await.unwrap(), "alice");
-        assert_eq!(changes.recv().await.unwrap(), "bob");
     }
 }

@@ -50,7 +50,6 @@ proxy on the same host does not publish the metrics. On Kubernetes, set
 | `fluent_prepare_duration_seconds` | histogram | `registration`, `tx`, `outcome` | Duration of those calls, limits included. Buckets from 50 ms to 60 s. |
 | `fluent_quota_rejections_total` | counter | | Calls refused as `quota_exhausted`. |
 | `fluent_inflight_resolutions` | gauge | | Preparations holding a slot right now. |
-| `fluent_sessions_active` | gauge | | Initialized MCP sessions. Sessions live in memory and end on restart. |
 | `process_cpu_seconds_total`, `process_resident_memory_bytes`, `process_virtual_memory_bytes`, `process_threads`, `process_open_fds`, … | | | The server process, measured on each scrape. |
 
 Labels hold catalog identifiers and error codes only, so the number of series
@@ -121,12 +120,13 @@ FLUENT_API_TOKEN=load-token fluent serve --http --config load.toml &   # trp_url
 scripts/load_run.py drive --url http://127.0.0.1:8080 --token load-token --clients 50 --calls 10
 ```
 
-`drive` opens one session per client, has all of them call the transfer tool
-at once, and prints the latency histogram, the outcomes and the server's
-`fluent_*` series. Each client needs its own session and request ids:
-concurrent requests that share a JSON-RPC id in one session are not answered
-reliably, so a tool like `oha` or `hey` replaying one request is not a valid
-load test. MCP failures are tool results inside `200` responses, so read
+`drive` initializes each client, has all of them call the transfer tool at
+once, and prints the latency histogram, the outcomes and the server's
+`fluent_*` series. The server keeps no sessions, so no client sends an
+`Mcp-Session-Id`; every request carries a JSON-RPC id unique across the run,
+so each reply is matched to its own call. A tool like `oha` or `hey`
+replaying one request would send a single id and measure one repeated
+call. MCP failures are tool results inside `200` responses, so read
 outcomes from the results or from `fluent_prepare_total`, not from HTTP
 statuses.
 
@@ -165,7 +165,7 @@ a tool the catalog does not have. They carry:
 
 Each `tools/list` answered logs one `listed the session's tools` event at
 `info` with `sub_hash`, `tools` (the listed names, comma-separated) and
-`count`, so what a session could see is on record.
+`count`, so what a principal could see is on record.
 
 `cargo xtask transcript` renders these events into a Markdown transcript; see
 [the journey evidence guide](journey-evidence.md#record-the-session).
@@ -186,4 +186,4 @@ identifiers, argument names, limits and counts only.
 Logged: the principal's `sub_hash`; registration slugs, transaction names
 and networks; error codes and messages; resolver HTTP statuses; transaction
 hashes of prepared transactions at `debug`; startup configuration without
-secrets; and lifecycle events such as sessions starting and ending.
+secrets; and lifecycle events such as the server starting and stopping.

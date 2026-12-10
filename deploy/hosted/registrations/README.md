@@ -19,7 +19,7 @@ A self-hosted operator can copy any of these bundles; see
 | `githoney_bounties` | [open-tx3/githoney-bounties](https://tx3.land/protocol/open-tx3/githoney-bounties) | 0.1.1 | `sha256:7961c0f6da2cbd119d8a9b80c2e44d710ffaa1cdc39efcf8c0b267f9ff3362a9` | mainnet, preprod, preview | `assign_bounty` on preprod | `githoney_bounties_preprod_assign_bounty` |
 | `hydra_heads` | [open-tx3/hydra-heads](https://tx3.land/protocol/open-tx3/hydra-heads) | 0.0.1 | `sha256:87f07720dec491bf08dc1a6838f699f98e04f0c6e31ec18299f056c64cdb230b` | mainnet, preprod, preview | `deposit` on preprod | `hydra_heads_preprod_deposit` |
 | `indigo` | [open-tx3/indigo](https://tx3.land/protocol/open-tx3/indigo) | 3.0.1 | `sha256:a2a5902d9b2904eb032ea3301b8a589663b76f130c3c93f423ca6adc28287fe8` | mainnet, preprod, preview | `create_staking` on mainnet | `indigo_mainnet_create_staking` |
-| `liqwid_v2` | [open-tx3/liqwid-v2](https://tx3.land/protocol/open-tx3/liqwid-v2) | 0.1.1 | `sha256:4755370d67d34aa571756ae1605f7db7fe4173ef1a0bd6a29ffdbb385f19fd0e` | mainnet, preprod, preview | `supply_ada` on preview | `liqwid_v2_preview_supply_ada` |
+| `liqwid_v2` | [open-tx3/liqwid-v2](https://tx3.land/protocol/open-tx3/liqwid-v2) | 0.1.1 | `sha256:4755370d67d34aa571756ae1605f7db7fe4173ef1a0bd6a29ffdbb385f19fd0e` | mainnet, preprod, preview | `supply_ada` on preview, not served hosted | `liqwid_v2_preview_supply_ada` |
 | `minswap_v2` | [open-tx3/minswap-v2](https://tx3.land/protocol/open-tx3/minswap-v2) | 0.1.1 | `sha256:15ad601c4b434643453067af8df5bd0183ee091a65d51cd7d71b326b1e82cc0c` | mainnet, preprod, preview | `place_exact_in_order` on preprod | `minswap_v2_preprod_place_exact_in_order` |
 | `partner_chain_gov` | [open-tx3/partner-chain-gov](https://tx3.land/protocol/open-tx3/partner-chain-gov) | 0.1.1 | `sha256:c5e5c8972ed39e7716ccf1e60237946cde1fefc5714c794779d1fa3630f96a10` | mainnet, preprod, preview | `register_candidate` on preprod | `partner_chain_gov_preprod_register_candidate` |
 | `snek_fun` | [open-tx3/snek-fun](https://tx3.land/protocol/open-tx3/snek-fun) | 0.1.1 | `sha256:0ef0a5355a52718da2f09ab7ad90947b5bc4c06fcc20b799f34f44927ff7743e` | mainnet, preprod, preview | `place_buy_order` on mainnet | `snek_fun_mainnet_place_buy_order` |
@@ -30,9 +30,13 @@ A self-hosted operator can copy any of these bundles; see
 
 Eligible deployments are the TII profiles named `mainnet`, `preprod` and
 `preview`, each on the network of the same name, as
-`fluent registrations check` reports them. A profile is eligible by its name:
-one that leaves deployment values unset still loads, and its tools ask the
-caller for those values. The documented operation is the one the protocol's
+`fluent registrations check` reports them on a server with a table for each
+of the three networks. A profile is eligible by its name, on a network the
+server serves: one that leaves deployment values unset still loads, and its
+tools ask the caller for those values. The hosted Fluent serves `mainnet` and
+`preprod` ([`hosted.toml`](../../../examples/config/hosted.toml)), so it offers
+no `preview` deployment, and Liqwid's documented operation runs only on a
+Fluent that serves `preview`. The documented operation is the one the protocol's
 README names; it was resolved on the public TRP of its network, and the
 parity tests replay that recording
 (`crates/fluent-core/tests/fixtures/trp/hosted/`). No published protocol is

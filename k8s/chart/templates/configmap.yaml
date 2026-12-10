@@ -1,7 +1,8 @@
 {{/*
 fluent.toml and every registration bundle in one ConfigMap. ConfigMap keys
 cannot hold `/`, so bundle files are keyed `<slug>.<file>` here and placed
-into `registrations/<slug>/` by the Deployment's volume items.
+into `registrations/<slug>/` by the Deployment's volume items. `SKILL.md` is
+for local bundles only: a registry bundle takes its skill from the artifact.
 */}}
 apiVersion: v1
 kind: ConfigMap
@@ -19,6 +20,8 @@ data:
   {{- end }}
   {{ $slug }}.registration.toml: |
     {{- required (printf "registrations.%s.registration is required" $slug) $bundle.registration | nindent 4 }}
+  {{- if $bundle.skill }}
   {{ $slug }}.SKILL.md: |
-    {{- required (printf "registrations.%s.skill is required" $slug) $bundle.skill | nindent 4 }}
+    {{- $bundle.skill | nindent 4 }}
+  {{- end }}
   {{- end }}

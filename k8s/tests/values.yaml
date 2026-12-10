@@ -1,5 +1,7 @@
 # Render-test values for k8s/test.sh. Bundles come from the reviewed hosted
-# bundle through --set-file, as an instance would supply them.
+# bundle through --set-file, as an instance would supply them; that bundle is
+# registry-sourced, so it sets no skill. The test adds a local bundle with a
+# skill where it needs one.
 image:
   tag: sha-deadbee
 

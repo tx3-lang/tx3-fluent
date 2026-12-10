@@ -24,11 +24,14 @@ What the chart decides for every instance:
   clients.
 - **Configuration and bundles from one ConfigMap**, mounted read-only at
   `/etc/fluent`: `fluent.toml` from `config`, and each bundle from
-  `registrations.<slug>.{registration,skill}` at
-  `/etc/fluent/registrations/<slug>/{registration.toml,SKILL.md}`. Supply the
-  bundle files with `--set-file` so the reviewed files are what ship. Both are
-  read only at start; the Deployment carries their checksum, so changing
-  either rolls the pod.
+  `registrations.<slug>.registration` at
+  `/etc/fluent/registrations/<slug>/registration.toml`. The skill is
+  optional: a registry bundle takes its skill from the pinned artifact, so
+  leave `registrations.<slug>.skill` unset; a local bundle sets it, and it is
+  rendered and mounted as `SKILL.md` beside the manifest. Supply the bundle
+  files with `--set-file` so the reviewed files are what ship. They are read
+  only at start; the Deployment carries their checksum, so changing any of
+  them rolls the pod.
 - **The chart owns the port and the layout.** It sets
   `FLUENT_SERVER__LISTEN=0.0.0.0:8080` and
   `FLUENT_REGISTRATIONS__DIR=/etc/fluent/registrations`, overriding the
@@ -62,6 +65,5 @@ prints the smoke test.
 ```sh
 helm upgrade --install fluent k8s/chart --namespace fluent \
   --values values.yaml \
-  --set-file registrations.transfer_preprod.registration=deploy/hosted/registrations/transfer_preprod/registration.toml \
-  --set-file registrations.transfer_preprod.skill=deploy/hosted/registrations/transfer_preprod/SKILL.md
+  --set-file registrations.transfer_preprod.registration=deploy/hosted/registrations/transfer_preprod/registration.toml
 ```

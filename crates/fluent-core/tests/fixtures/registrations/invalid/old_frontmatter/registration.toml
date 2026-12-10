@@ -1,0 +1,15 @@
+# Rule: a skill must not carry the removed binding keys. This one keeps `network`.
+slug = "old_frontmatter"
+
+[protocol]
+scope = "unknown"
+name = "unknown"
+version = "0.0.1"
+source = "local"
+
+[skill]
+path = "SKILL.md"
+
+[deployment]
+profile = "preprod"
+network = "preprod"

@@ -395,7 +395,7 @@ struct RegistrationRow {
     provenance: Option<ProvenanceRow>,
 }
 
-/// Where a registry-sourced TII came from. Recorded, not a verified
+/// Where a registry-sourced artifact came from. Recorded, not a verified
 /// publisher identity.
 #[derive(Serialize)]
 struct ProvenanceRow {
@@ -403,6 +403,7 @@ struct ProvenanceRow {
     #[serde(rename = "ref")]
     reference: String,
     manifest_digest: String,
+    skill_digest: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     source_digest: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -434,6 +435,7 @@ impl RegistrationsReport {
                     registry_url: p.registry_url.clone(),
                     reference: p.reference.clone(),
                     manifest_digest: p.manifest_digest.clone(),
+                    skill_digest: p.skill_digest.clone(),
                     source_digest: p.source_digest.clone(),
                     source_revision: p.source_revision.clone(),
                 }),

@@ -1,84 +1,117 @@
-# Consumption skill template
+# Writing a protocol skill
 
-A consumption skill is the `SKILL.md` of a
-[registration bundle](../README.md#registration-bundles). `fluent_get_skill`
-returns it to an assistant before the assistant calls any of the
-registration's transaction tools. It tells the assistant how to gather the
-right inputs in the right units, what it must obtain outside Fluent, and what
-the unsigned result means. It is written for one protocol version, one TII and
-one network, and says nothing that is not true of all three.
+A consumption skill tells an assistant how to use one protocol version: how to
+gather the right inputs in the right units, what it must obtain outside the
+tools, and what the unsigned result means. `fluent_get_skill` returns it
+before the assistant calls any of the protocol's transaction tools.
 
-The hosted skills live in
-[`deploy/hosted/registrations/`](../deploy/hosted/registrations). A test
-checks every one of them against this template.
+This guide is for two authors:
+
+- **Protocol publishers.** The skill ships inside the protocol's registry
+  artifact as its `application/tx3-skill+markdown` layer. The protocol
+  repository authors it, and `trix publish` attaches the file named by the
+  `skill` key of `trix.toml`'s `[protocol]` table. Every consumer can read
+  it, not just Fluent.
+- **Local operators.** A [local bundle](self-hosting.md#authoring-a-bundle)
+  carries the same file as its `SKILL.md`, for a protocol that is not
+  published or while its skill is being written.
+
+The two follow the same rules. A test checks the skill of every artifact the
+hosted bundles in [`deploy/hosted/registrations/`](../deploy/hosted/registrations)
+pin against this guide.
+
+## One skill for every deployment
+
+A skill is written for one protocol version and holds for every deployment
+of it: every network and every consumer. It therefore names no network, no
+address prefix (`addr1`, `addr_test1`, …) and no tool of any consumer, and it
+refers to transactions by their TII names.
+
+Fluent adds what depends on the deployment. `fluent_get_skill` inserts a
+`## Deployment` section after the skill's title that states the protocol
+version, the network and profile, the tool for each transaction, the values
+the profile binds (which the assistant must never ask for), what addresses
+look like on that network, and that every tool prepares an unsigned
+transaction. The skill relies on that section: where it needs the network, it
+says "the deployment's network, which the consumer states".
 
 ## Frontmatter
 
+YAML between two `---` lines. Unknown keys are rejected. The example is the
+skill of `open-tx3/transfer:0.1.1`:
+
 ```yaml
 ---
-name: transfer-preprod
-description: Prepares an unsigned preprod ADA payment with open-tx3/transfer; use when the user wants to send test ADA from one preprod address to another.
+name: transfer
+description: Prepares an unsigned ADA payment from one address to another with open-tx3/transfer; use when the user wants to send ADA from one address to another.
 license: Apache-2.0
-protocol: open-tx3/transfer:0.1.0
-tii_digest: sha256:…
-network: preprod
 revision: 1
 dependencies:
   - id: wallet-address
-    description: The user's own bech32 preprod address, copied from their wallet.
+    description: The user's own bech32 address on the deployment's network, copied from their wallet.
     required_for: [transfer]
 ---
 ```
 
-| Key | Rule |
-| --- | --- |
-| `name` | The registration slug with `_` written as `-`. |
-| `description` | One sentence: what the skill prepares, ending with "; use when …" to say when to use it. |
-| `license` | `Apache-2.0`. |
-| `protocol` | `scope/name:version`, equal to the registration's `[protocol]`. |
-| `tii_digest` | The registration's `artifact.tii_digest`. |
-| `network` | The registration's `deployment.network`. |
-| `revision` | The skill's own revision: 1 for the first reviewed text, then incremented on every change to the file. |
-| `dependencies` | One entry per thing the assistant must obtain outside Fluent: a kebab-case `id`, a `description` saying what it is and where it comes from, and `required_for`, the TII transactions that need it. Use `[]` when there is none. |
+| Key | Required | Rule |
+| --- | --- | --- |
+| `name` | yes | Matches `^[a-z][a-z0-9-]{1,63}$`; by convention the protocol name. |
+| `description` | yes | Not empty; one sentence saying what the skill prepares, ending with "; use when …". |
+| `license` | no | An SPDX identifier, for example `Apache-2.0`. |
+| `revision` | yes | An integer from 1: the skill's own revision within the protocol version, incremented on every change. |
+| `dependencies` | no | One entry per thing the assistant must obtain outside the tools: a kebab-case `id`, a `description` saying what it is and where it comes from, and `required_for`, the transactions of the TII in the same artifact that need it. |
 
-The loader rejects a skill whose `protocol`, `tii_digest` or `network` differs
-from its registration, or whose dependency names a transaction the TII does not
-define.
+`protocol`, `tii_digest` and `network`, which Fluent v0.1 skills carried, are
+rejected by name: the artifact binds the skill to its protocol and TII, and
+the deployment section states the network. A dependency whose `required_for`
+names a transaction the TII does not define is rejected too.
 
 ## Body
 
-The body starts with a `# ` title, then has exactly these seven `## ` sections,
-in this order. Write to the assistant, in the imperative.
+The body starts with a `# ` title, then has exactly these seven `## `
+sections, in this order. Write to the assistant, in the imperative.
 
-1. **Purpose** — what the protocol does, which transactions the registration
-   offers (one line each, with the tool name `{slug}_{tx}`), and the network.
-2. **Before you start** — call `fluent_get_skill` first (this skill), then
-   which transaction tool fits which request. Confirm the network: run
-   `fluent_inspect_address` on every address the user gives and check its
-   `network` against the registration's; say what to do when it differs.
+1. **Purpose** — what the protocol does, and its transactions by TII name,
+   one line each.
+2. **Before you start** — which transaction fits which request. Check every
+   address the user gives against the deployment's network, which the
+   consumer states, and stop when they differ; say what to do then.
 3. **Units** — the unit of every amount: lovelace against ADA (1 ADA =
    1,000,000 lovelace), a token's base units against its display units with
    its decimals, and how to convert. When the decimals are not confirmed, say
    so and say who confirms them.
-4. **Argument preparation** — one `### ` subsection per TII transaction, titled
-   with the transaction name in backticks, for example ``### `transfer` ``.
-   For each argument and party: what it is, where it comes from, how to derive
-   it (for example a key hash from `fluent_inspect_address`), and what to ask
-   the user. Name the values the resolver or the profile supplies, so the
-   assistant does not ask for them.
-5. **External dependencies** — each frontmatter dependency, how the user or an
-   explorer can supply it, and the exact sentence to tell the user when the
-   assistant cannot obtain it.
-6. **After preparation** — what the returned summary shows and proves, what the
-   user must still check in the wallet before signing, and that nothing was
-   signed or submitted.
-7. **Do not** — at least: never invent a value, never claim the transaction is
-   complete, signed or submitted, and never choose a network silently.
+4. **Argument preparation** — one `### ` subsection per TII transaction,
+   titled with the transaction name in backticks, for example
+   ``### `transfer` ``. For each parameter and party: what it is, where it
+   comes from, how to derive it, and what to ask the user. Name the values the
+   deployment supplies, so the assistant does not ask for them.
+5. **External dependencies** — each frontmatter dependency, how the user or
+   an explorer can supply it, and the exact sentence to tell the user when
+   the assistant cannot obtain it.
+6. **After preparation** — what the returned summary shows and proves, what
+   the user must still check in the wallet before signing, and that nothing
+   was signed or submitted.
+7. **Do not** — at least: never invent a value, never claim the transaction
+   is complete, signed or submitted, and never choose a network silently.
 
 A transaction subsection may add `#### ` headings of its own; no other `## `
-heading is allowed.
+heading is allowed. The skill must not add its own `## Deployment` section:
+Fluent generates it.
+
+## Size and format
+
+The skill is UTF-8 Markdown of at most 256 KiB. An artifact carries at most
+one skill layer, with no layer annotations.
 
 ## Review
 
-Every skill is reviewed by the founder at the pull request that adds or changes
-it; the merge is that review. Bump `revision` in the same pull request.
+The skill is instructions given to the user's assistant, so it is reviewed
+before anyone serves it.
+
+- **Registry artifacts.** A skill fix needs a new protocol version, published
+  with its skill. Fluent pins each artifact by its manifest digest, which
+  covers the TII and the skill together: the operator's review is pinning that
+  digest. The hosted operator reviews the skill when the pull request that
+  changes a hosted bundle's `manifest_digest` is merged.
+- **Local bundles.** The operator reviews the `SKILL.md` they ship, and bumps
+  `revision` when they change it.

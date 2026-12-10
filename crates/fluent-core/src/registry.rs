@@ -1,23 +1,26 @@
-//! Registry artifacts: the TII of a `source = "registry"` registration,
-//! fetched from an OCI registry and bound to the manifest digest the
-//! registration pins.
+//! Registry artifacts: the TII and the consumption skill of a
+//! `source = "registry"` registration, fetched from an OCI registry and bound
+//! to the manifest digest the registration pins.
 //!
-//! [`OciFetcher::fetch_tii`] resolves `ref` at the registry `url`
+//! [`OciFetcher::fetch_artifact`] resolves `ref` at the registry `url`
 //! anonymously, then:
 //!
 //! 1. requires the SHA-256 of the manifest bytes to equal `manifest_digest`
 //!    (otherwise "registry content changed");
-//! 2. takes the manifest's one [`TII_MEDIA_TYPE`] layer;
-//! 3. pulls that layer's blob and requires its SHA-256 to equal the layer
+//! 2. takes the manifest's one [`TII_MEDIA_TYPE`] layer and its one
+//!    [`SKILL_MEDIA_TYPE`] layer;
+//! 3. pulls both layers' blobs and requires each SHA-256 to equal its layer
 //!    digest;
-//! 4. records the [`PROTOCOL_MEDIA_TYPE`] layer digest and the
-//!    [`REVISION_ANNOTATION`] annotation as [`Provenance`];
-//! 5. caches the manifest and the TII in the fetcher's cache directory as
-//!    `{manifest_digest}.manifest.json` and `{manifest_digest}.tii`.
+//! 4. records the [`PROTOCOL_MEDIA_TYPE`] layer digest, the skill layer
+//!    digest and the [`REVISION_ANNOTATION`] annotation as [`Provenance`];
+//! 5. caches the manifest, the TII and the skill in the fetcher's cache
+//!    directory as `{manifest_digest}.manifest.json`, `{manifest_digest}.tii`
+//!    and `{manifest_digest}.skill.md`.
 //!
-//! A cached pair is used without any request when the manifest hashes to the
-//! pinned digest and the TII hashes to that manifest's TII layer digest.
-//! Anything else in the cache is ignored and replaced by a fresh fetch.
+//! A cached set is used without any request when the manifest hashes to the
+//! pinned digest and the TII and the skill hash to that manifest's layer
+//! digests. Anything else in the cache is ignored and replaced by a fresh
+//! fetch.
 //!
 //! Provenance records where the bytes came from. It is not a verified
 //! publisher identity.
@@ -42,6 +45,9 @@ use crate::registration::{RegistrySource, is_sha256_digest, sha256_digest};
 /// Media type of the TII layer.
 pub const TII_MEDIA_TYPE: &str = "application/tii+json";
 
+/// Media type of the consumption skill layer.
+pub const SKILL_MEDIA_TYPE: &str = "application/tx3-skill+markdown";
+
 /// Media type of the Tx3 source layer.
 pub const PROTOCOL_MEDIA_TYPE: &str = "application/tx3";
 
@@ -58,6 +64,9 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
 /// Largest TII layer a manifest may declare.
 pub const MAX_TII_BYTES: u64 = 8 * 1024 * 1024;
 
+/// Largest skill layer a manifest may declare.
+pub const MAX_SKILL_BYTES: u64 = 256 * 1024;
+
 /// Fetches registry artifacts, caching them by manifest digest.
 #[derive(Debug, Clone)]
 pub struct OciFetcher {
@@ -65,11 +74,14 @@ pub struct OciFetcher {
     timeout: Duration,
 }
 
-/// A registry artifact's TII, verified against the pinned manifest digest.
+/// A registry artifact's TII and skill, verified against the pinned manifest
+/// digest.
 #[derive(Debug, Clone)]
 pub struct FetchedArtifact {
     /// The TII bytes, which hash to the manifest's TII layer digest.
     pub tii: Vec<u8>,
+    /// The skill bytes, which hash to the manifest's skill layer digest.
+    pub skill: Vec<u8>,
     /// Where the bytes came from.
     pub provenance: Provenance,
     /// Whether the bytes came from the cache rather than the registry.
@@ -88,6 +100,8 @@ pub struct Provenance {
     pub manifest_digest: String,
     /// Digest of the manifest's [`PROTOCOL_MEDIA_TYPE`] layer, if it has one.
     pub source_digest: Option<String>,
+    /// Digest of the manifest's [`SKILL_MEDIA_TYPE`] layer.
+    pub skill_digest: String,
     /// The manifest's [`REVISION_ANNOTATION`], if it has one.
     pub source_revision: Option<String>,
 }
@@ -147,23 +161,33 @@ pub enum FetchError {
         /// The artifact, as `{ref} at {url}`.
         artifact: String,
     },
-    /// The registry sent more TII bytes than the manifest declares.
+    /// The manifest has no [`SKILL_MEDIA_TYPE`] layer.
+    #[error("artifact carries no skill layer: {artifact} has no {SKILL_MEDIA_TYPE} layer")]
+    MissingSkillLayer {
+        /// The artifact, as `{ref} at {url}`.
+        artifact: String,
+    },
+    /// The registry sent more bytes for a layer than the manifest declares.
     #[error(
-        "TII layer size mismatch: the manifest of {artifact} declares {declared} bytes, the \
+        "{layer} layer size mismatch: the manifest of {artifact} declares {declared} bytes, the \
          registry sent more"
     )]
     BlobSizeMismatch {
+        /// The layer, `TII` or `skill`.
+        layer: &'static str,
         /// The artifact, as `{ref} at {url}`.
         artifact: String,
         /// The layer size the manifest declares.
         declared: u64,
     },
-    /// The TII bytes do not hash to the layer digest.
+    /// A layer's bytes do not hash to the layer digest.
     #[error(
-        "TII layer digest mismatch: the manifest of {artifact} declares {expected}, the registry \
-         sent {actual}"
+        "{layer} layer digest mismatch: the manifest of {artifact} declares {expected}, the \
+         registry sent {actual}"
     )]
     BlobDigestMismatch {
+        /// The layer, `TII` or `skill`.
+        layer: &'static str,
         /// The artifact, as `{ref} at {url}`.
         artifact: String,
         /// The layer digest the manifest declares.
@@ -177,6 +201,7 @@ pub enum FetchError {
 #[derive(Debug)]
 struct ManifestFacts {
     tii_layer: OciDescriptor,
+    skill_layer: OciDescriptor,
     source_digest: Option<String>,
     source_revision: Option<String>,
 }
@@ -207,10 +232,13 @@ impl OciFetcher {
         self.timeout
     }
 
-    /// The TII of the artifact `source` pins, from the cache when a verified
-    /// copy is there and from the registry otherwise; see the
+    /// The TII and the skill of the artifact `source` pins, from the cache
+    /// when a verified copy is there and from the registry otherwise; see the
     /// [module documentation](self).
-    pub async fn fetch_tii(&self, source: &RegistrySource) -> Result<FetchedArtifact, FetchError> {
+    pub async fn fetch_artifact(
+        &self,
+        source: &RegistrySource,
+    ) -> Result<FetchedArtifact, FetchError> {
         let (reference, protocol) = reference(source)?;
         if let Some(cached) = self.read_cache(source) {
             tracing::debug!(
@@ -221,7 +249,7 @@ impl OciFetcher {
             return Ok(cached);
         }
 
-        let (manifest, facts, tii) =
+        let (manifest, facts, tii, skill) =
             tokio::time::timeout(self.timeout, pull(source, &reference, protocol))
                 .await
                 .map_err(|_| FetchError::Timeout {
@@ -234,60 +262,83 @@ impl OciFetcher {
             manifest_digest = %source.manifest_digest,
             "fetched registry artifact"
         );
-        self.write_cache(&source.manifest_digest, &manifest, &tii);
+        let cache = self.cache_paths(&source.manifest_digest);
+        self.write_cache(
+            &source.manifest_digest,
+            [
+                (&cache.tii, &tii),
+                (&cache.skill, &skill),
+                (&cache.manifest, &manifest),
+            ],
+        );
         Ok(FetchedArtifact {
             tii,
+            skill,
             provenance: provenance(source, facts),
             cached: false,
         })
     }
 
-    fn cache_paths(&self, manifest_digest: &str) -> (PathBuf, PathBuf) {
-        (
+    fn cache_paths(&self, manifest_digest: &str) -> CachePaths {
+        let path = |extension: &str| {
             self.cache_dir
-                .join(format!("{manifest_digest}.manifest.json")),
-            self.cache_dir.join(format!("{manifest_digest}.tii")),
-        )
+                .join(format!("{manifest_digest}.{extension}"))
+        };
+        CachePaths {
+            manifest: path("manifest.json"),
+            tii: path("tii"),
+            skill: path("skill.md"),
+        }
     }
 
-    /// The cached artifact, if both files are present and verify.
+    /// The cached artifact, if every file is present and verifies.
     fn read_cache(&self, source: &RegistrySource) -> Option<FetchedArtifact> {
-        let (manifest_path, tii_path) = self.cache_paths(&source.manifest_digest);
-        let manifest = fs::read(&manifest_path).ok()?;
-        let tii = fs::read(&tii_path).ok()?;
+        let paths = self.cache_paths(&source.manifest_digest);
+        let manifest = fs::read(&paths.manifest).ok()?;
+        let tii = fs::read(&paths.tii).ok()?;
+        let skill = fs::read(&paths.skill).ok()?;
         let facts = match inspect_manifest(source, &manifest) {
             Ok(facts) => facts,
             Err(err) => {
                 tracing::warn!(
-                    path = %manifest_path.display(),
+                    path = %paths.manifest.display(),
                     "ignoring cached manifest: {err}"
                 );
                 return None;
             }
         };
-        let digest = sha256_digest(&tii);
-        if digest != facts.tii_layer.digest {
-            tracing::warn!(
-                path = %tii_path.display(),
-                "ignoring cached TII: its digest is {digest}, the manifest declares {}",
-                facts.tii_layer.digest
-            );
-            return None;
+        for (what, path, bytes, layer) in [
+            ("TII", &paths.tii, &tii, &facts.tii_layer),
+            ("skill", &paths.skill, &skill, &facts.skill_layer),
+        ] {
+            let digest = sha256_digest(bytes);
+            if digest != layer.digest {
+                tracing::warn!(
+                    path = %path.display(),
+                    "ignoring cached {what}: its digest is {digest}, the manifest declares {}",
+                    layer.digest
+                );
+                return None;
+            }
         }
         Some(FetchedArtifact {
             tii,
+            skill,
             provenance: provenance(source, facts),
             cached: true,
         })
     }
 
-    /// Caches a verified artifact. A failure is logged, not returned: the
-    /// bytes are already verified, and the next start fetches them again.
-    fn write_cache(&self, manifest_digest: &str, manifest: &[u8], tii: &[u8]) {
-        let (manifest_path, tii_path) = self.cache_paths(manifest_digest);
-        let written = fs::create_dir_all(&self.cache_dir)
-            .and_then(|()| write_atomically(&tii_path, tii))
-            .and_then(|()| write_atomically(&manifest_path, manifest));
+    /// Caches a verified artifact, writing the manifest last so a reader
+    /// that finds it finds the layers too. A failure is logged, not
+    /// returned: the bytes are already verified, and the next start fetches
+    /// them again.
+    fn write_cache(&self, manifest_digest: &str, files: [(&PathBuf, &Vec<u8>); 3]) {
+        let written = fs::create_dir_all(&self.cache_dir).and_then(|()| {
+            files
+                .into_iter()
+                .try_for_each(|(path, bytes)| write_atomically(path, bytes))
+        });
         if let Err(err) = written {
             tracing::warn!(
                 cache = %self.cache_dir.display(),
@@ -296,6 +347,13 @@ impl OciFetcher {
             );
         }
     }
+}
+
+/// The cache files of one artifact.
+struct CachePaths {
+    manifest: PathBuf,
+    tii: PathBuf,
+    skill: PathBuf,
 }
 
 /// The artifact as `{ref} at {url}`, for messages.
@@ -309,6 +367,7 @@ fn provenance(source: &RegistrySource, facts: ManifestFacts) -> Provenance {
         reference: source.reference.clone(),
         manifest_digest: source.manifest_digest.clone(),
         source_digest: facts.source_digest,
+        skill_digest: facts.skill_layer.digest,
         source_revision: facts.source_revision,
     }
 }
@@ -346,23 +405,19 @@ fn reference(source: &RegistrySource) -> Result<(Reference, ClientProtocol), Fet
     Ok((reference, protocol))
 }
 
-/// Pulls and verifies the manifest and the TII from the registry.
+/// Pulls and verifies the manifest, the TII and the skill from the registry.
 async fn pull(
     source: &RegistrySource,
     reference: &Reference,
     protocol: ClientProtocol,
-) -> Result<(Vec<u8>, ManifestFacts, Vec<u8>), FetchError> {
-    let unreachable = |err: &dyn StdError| FetchError::Unreachable {
-        artifact: artifact(source),
-        reason: error_chain(err),
-    };
+) -> Result<(Vec<u8>, ManifestFacts, Vec<u8>, Vec<u8>), FetchError> {
     let client = Client::try_from(ClientConfig {
         protocol,
         // Registry artifacts are single manifests, never image indexes.
         platform_resolver: None,
         ..ClientConfig::default()
     })
-    .map_err(|err| unreachable(&err))?;
+    .map_err(|err| unreachable(source, &err))?;
 
     let (manifest, _) = client
         .pull_manifest_raw(
@@ -371,43 +426,65 @@ async fn pull(
             &[OCI_IMAGE_MEDIA_TYPE, IMAGE_MANIFEST_MEDIA_TYPE],
         )
         .await
-        .map_err(|err| unreachable(&err))?;
+        .map_err(|err| unreachable(source, &err))?;
     let facts = inspect_manifest(source, &manifest)?;
+    let tii = pull_layer(&client, source, reference, &facts.tii_layer, "TII").await?;
+    let skill = pull_layer(&client, source, reference, &facts.skill_layer, "skill").await?;
+    Ok((manifest.to_vec(), facts, tii, skill))
+}
 
-    let layer = &facts.tii_layer;
-    // `inspect_manifest` bounds the size by `MAX_TII_BYTES`.
+fn unreachable(source: &RegistrySource, err: &dyn StdError) -> FetchError {
+    FetchError::Unreachable {
+        artifact: artifact(source),
+        reason: error_chain(err),
+    }
+}
+
+/// Streams one layer's blob, refusing more bytes than the layer declares, and
+/// checks its SHA-256 against the layer digest. `what` names the layer in
+/// errors.
+async fn pull_layer(
+    client: &Client,
+    source: &RegistrySource,
+    reference: &Reference,
+    layer: &OciDescriptor,
+    what: &'static str,
+) -> Result<Vec<u8>, FetchError> {
+    // `inspect_manifest` bounds the size.
     let declared = u64::try_from(layer.size).unwrap_or_default();
     let mut stream = client
         .pull_blob_stream(reference, layer)
         .await
-        .map_err(|err| unreachable(&err))?;
-    let mut tii = Vec::new();
+        .map_err(|err| unreachable(source, &err))?;
+    let mut bytes = Vec::new();
     while let Some(chunk) = stream.next().await {
         match chunk {
-            Ok(bytes) => {
-                if (tii.len() + bytes.len()) as u64 > declared {
+            Ok(chunk) => {
+                if (bytes.len() + chunk.len()) as u64 > declared {
                     return Err(FetchError::BlobSizeMismatch {
+                        layer: what,
                         artifact: artifact(source),
                         declared,
                     });
                 }
-                tii.extend_from_slice(&bytes);
+                bytes.extend_from_slice(&chunk);
             }
             // The client's own digest check, raised once every byte has
             // arrived; the comparison below reports it.
             Err(err) if err.get_ref().is_some_and(|inner| inner.is::<DigestError>()) => break,
-            Err(err) => return Err(unreachable(&err)),
+            Err(err) => return Err(unreachable(source, &err)),
         }
     }
-    let actual = sha256_digest(&tii);
+    let actual = sha256_digest(&bytes);
     if actual != layer.digest {
         return Err(FetchError::BlobDigestMismatch {
+            layer: what,
             artifact: artifact(source),
             expected: layer.digest.clone(),
             actual,
         });
     }
-    Ok((manifest.to_vec(), facts, tii))
+    Ok(bytes)
 }
 
 /// Checks manifest bytes against the pinned digest and reads what Fluent
@@ -443,33 +520,16 @@ fn inspect_manifest(source: &RegistrySource, bytes: &[u8]) -> Result<ManifestFac
         )));
     }
 
-    let mut tii_layers = manifest
-        .layers
-        .iter()
-        .filter(|layer| layer.media_type == TII_MEDIA_TYPE);
-    let tii_layer = tii_layers
-        .next()
-        .ok_or_else(|| FetchError::MissingTiiLayer {
+    let tii_layer =
+        only_layer(&manifest, TII_MEDIA_TYPE, MAX_TII_BYTES, &invalid)?.ok_or_else(|| {
+            FetchError::MissingTiiLayer {
+                artifact: artifact(source),
+            }
+        })?;
+    let skill_layer = only_layer(&manifest, SKILL_MEDIA_TYPE, MAX_SKILL_BYTES, &invalid)?
+        .ok_or_else(|| FetchError::MissingSkillLayer {
             artifact: artifact(source),
         })?;
-    if tii_layers.next().is_some() {
-        return Err(invalid(format!(
-            "it has more than one {TII_MEDIA_TYPE} layer"
-        )));
-    }
-    if !is_sha256_digest(&tii_layer.digest) {
-        return Err(invalid(format!(
-            "the {TII_MEDIA_TYPE} layer digest `{}` is not `sha256:` followed by 64 lowercase \
-             hex digits",
-            tii_layer.digest
-        )));
-    }
-    if !u64::try_from(tii_layer.size).is_ok_and(|size| size <= MAX_TII_BYTES) {
-        return Err(invalid(format!(
-            "the {TII_MEDIA_TYPE} layer declares {} bytes; at most {MAX_TII_BYTES} are allowed",
-            tii_layer.size
-        )));
-    }
 
     let source_digest = manifest
         .layers
@@ -482,10 +542,46 @@ fn inspect_manifest(source: &RegistrySource, bytes: &[u8]) -> Result<ManifestFac
         .and_then(|annotations| annotations.get(REVISION_ANNOTATION))
         .cloned();
     Ok(ManifestFacts {
-        tii_layer: tii_layer.clone(),
+        tii_layer,
+        skill_layer,
         source_digest,
         source_revision,
     })
+}
+
+/// The manifest's one layer of `media_type`, if it has one, with a SHA-256
+/// digest and a declared size of at most `max_bytes`. More than one is an
+/// error.
+fn only_layer(
+    manifest: &OciImageManifest,
+    media_type: &str,
+    max_bytes: u64,
+    invalid: &dyn Fn(String) -> FetchError,
+) -> Result<Option<OciDescriptor>, FetchError> {
+    let mut layers = manifest
+        .layers
+        .iter()
+        .filter(|layer| layer.media_type == media_type);
+    let Some(layer) = layers.next() else {
+        return Ok(None);
+    };
+    if layers.next().is_some() {
+        return Err(invalid(format!("it has more than one {media_type} layer")));
+    }
+    if !is_sha256_digest(&layer.digest) {
+        return Err(invalid(format!(
+            "the {media_type} layer digest `{}` is not `sha256:` followed by 64 lowercase hex \
+             digits",
+            layer.digest
+        )));
+    }
+    if !u64::try_from(layer.size).is_ok_and(|size| size <= max_bytes) {
+        return Err(invalid(format!(
+            "the {media_type} layer declares {} bytes; at most {max_bytes} are allowed",
+            layer.size
+        )));
+    }
+    Ok(Some(layer.clone()))
 }
 
 /// `err` and each of its sources, joined by `: `.
@@ -525,6 +621,8 @@ mod tests {
         "sha256:de15465a47728deb3483650e628301e9d19e9c91a584626d4672525bfcba5ca1";
     const SOURCE_DIGEST: &str =
         "sha256:9cd8fca341b497fbaa8e425cc4f73158e43c57eb52c03209e611c5e229947686";
+    const SKILL_DIGEST: &str =
+        "sha256:e78bc29f21a67dac8bdcc251213b8f6972a358cc7b5389ae9e7b760817963a46";
 
     fn source(url: &str, reference: &str, manifest: &[u8]) -> RegistrySource {
         RegistrySource {
@@ -570,19 +668,24 @@ mod tests {
             layer(PROTOCOL_MEDIA_TYPE, SOURCE_DIGEST, 7939),
             layer(TII_MEDIA_TYPE, TII_DIGEST, 20189),
             layer("text/markdown", SOURCE_DIGEST, 2946),
+            layer(SKILL_MEDIA_TYPE, SKILL_DIGEST, 8893),
         ]));
         let facts = inspect(&bytes).unwrap();
         assert_eq!(facts.tii_layer.digest, TII_DIGEST);
         assert_eq!(facts.tii_layer.size, 20189);
+        assert_eq!(facts.skill_layer.digest, SKILL_DIGEST);
+        assert_eq!(facts.skill_layer.size, 8893);
         assert_eq!(facts.source_digest.as_deref(), Some(SOURCE_DIGEST));
         assert_eq!(facts.source_revision.as_deref(), Some("6bcfa90f"));
     }
 
     #[test]
     fn source_layer_and_revision_are_optional() {
-        let mut value: serde_json::Value =
-            serde_json::from_slice(&manifest(json!([layer(TII_MEDIA_TYPE, TII_DIGEST, 1)])))
-                .unwrap();
+        let mut value: serde_json::Value = serde_json::from_slice(&manifest(json!([
+            layer(TII_MEDIA_TYPE, TII_DIGEST, 1),
+            layer(SKILL_MEDIA_TYPE, SKILL_DIGEST, 1),
+        ])))
+        .unwrap();
         value.as_object_mut().unwrap().remove("annotations");
         let bytes = serde_json::to_vec(&value).unwrap();
         let facts = inspect(&bytes).unwrap();
@@ -643,6 +746,42 @@ mod tests {
                 "media type application/vnd.oci.image.index.v1+json is not an image manifest",
             ),
             (b"[]".to_vec(), "not an image manifest"),
+        ];
+        for (bytes, expected) in cases {
+            let message = inspect(&bytes).unwrap_err().to_string();
+            assert!(message.contains(expected), "{message}");
+        }
+    }
+
+    #[test]
+    fn manifests_without_one_usable_skill_layer_are_rejected() {
+        let tii = layer(TII_MEDIA_TYPE, TII_DIGEST, 1);
+        let cases = [
+            (
+                manifest(json!([tii.clone()])),
+                "artifact carries no skill layer: open-tx3/strike-staking:0.1.0 at \
+                 https://oci.tx3.land has no application/tx3-skill+markdown layer",
+            ),
+            (
+                manifest(json!([
+                    tii.clone(),
+                    layer(SKILL_MEDIA_TYPE, SKILL_DIGEST, 1),
+                    layer(SKILL_MEDIA_TYPE, SOURCE_DIGEST, 1),
+                ])),
+                "it has more than one application/tx3-skill+markdown layer",
+            ),
+            (
+                manifest(json!([tii.clone(), layer(SKILL_MEDIA_TYPE, "md5:abc", 1)])),
+                "layer digest `md5:abc` is not `sha256:`",
+            ),
+            (
+                manifest(json!([
+                    tii,
+                    layer(SKILL_MEDIA_TYPE, SKILL_DIGEST, MAX_SKILL_BYTES + 1)
+                ])),
+                "the application/tx3-skill+markdown layer declares 262145 bytes; at most 262144 \
+                 are allowed",
+            ),
         ];
         for (bytes, expected) in cases {
             let message = inspect(&bytes).unwrap_err().to_string();

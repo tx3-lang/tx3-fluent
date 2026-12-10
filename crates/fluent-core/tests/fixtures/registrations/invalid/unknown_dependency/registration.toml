@@ -1,5 +1,5 @@
-# Rule: the skill must bind this TII. Its tii_digest is the Strike TII's.
-slug = "wrong_skill_binding"
+# Rule: every skill dependency names a transaction of the TII. `swap` is not one.
+slug = "unknown_dependency"
 
 [protocol]
 scope = "unknown"

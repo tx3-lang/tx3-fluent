@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use fluent_core::ErrorCode;
+use fluent_core::catalog::{DeploymentTool, skill_result};
 use fluent_core::registration::{Loaded, Network, Registration, load_dir};
 
 fn fixtures(dir: &str) -> PathBuf {
@@ -43,8 +44,8 @@ const VALID: [Expected; 2] = [
         profile: "mainnet",
         network: Network::Mainnet,
         tii_digest: "sha256:8da7d6658f6083325a644b7e1c6af6dc57494a7baf1addd7ed624499a2064bd3",
-        skill_digest: "sha256:17744829d0f6f415d6c3f5a433d6568987016508edc6a0f170145a3779f128ae",
-        revision: "ec7797deaa59",
+        skill_digest: "sha256:9d3555013e95d2b71af7347b89c5ff4746325040e7c49634f00db68154f6a1bb",
+        revision: "f8c96657cc82",
     },
     Expected {
         slug: "transfer_preprod",
@@ -52,8 +53,8 @@ const VALID: [Expected; 2] = [
         profile: "preprod",
         network: Network::Preprod,
         tii_digest: "sha256:8d5d715f300e618373b588af96f0cfb9b0a3904b3a34fc0038f72ebb1695da31",
-        skill_digest: "sha256:95afa7141036ade51321df3e8f203727240f0bebd14fd583c0a7be7d56fbe0cd",
-        revision: "04948dcd8aa4",
+        skill_digest: "sha256:448fb5bf8639b9f6c546c12d40e8f0c8b99c40b614e20f7eba034270fd253169",
+        revision: "0032cd059bfb",
     },
 ];
 
@@ -109,7 +110,7 @@ async fn loaded_registrations_expose_tii_and_skill() {
     );
     assert_eq!(strike.manifest().tii_path(), "strike-staking.tii");
     let skill = strike.skill();
-    assert_eq!(skill.protocol, "strike-finance/strike-staking:0.1.0");
+    assert_eq!(skill.name, "strike-staking-mainnet");
     assert_eq!(skill.revision, 1);
     assert_eq!(skill.dependencies[0].id, "strike_balance");
     assert_eq!(skill.dependencies[0].required_for, ["stake", "add_stake"]);
@@ -118,6 +119,42 @@ async fn loaded_registrations_expose_tii_and_skill() {
     let transfer = loaded.catalog.get("transfer_preprod").unwrap();
     assert!(transfer.protocol().txs().contains_key("transfer"));
     assert_eq!(transfer.tii().protocol.name, "unknown");
+}
+
+#[tokio::test]
+async fn get_skill_lists_every_tool_and_bound_name() {
+    let loaded = load(&fixtures("valid")).await;
+    let strike = loaded.catalog.get("strike_staking_mainnet").unwrap();
+    let result = skill_result(strike).expect("the skill result");
+
+    let tools: Vec<DeploymentTool> = ["add_stake", "stake", "withdraw_stake"]
+        .into_iter()
+        .map(|tx| DeploymentTool {
+            tx: tx.to_string(),
+            tool: format!("strike_staking_mainnet_{tx}"),
+        })
+        .collect();
+    assert_eq!(result.deployment.tools, tools);
+    assert_eq!(
+        result.deployment.bound,
+        [
+            "mint_policy_id",
+            "staking_asset_name",
+            "staking_policy_id",
+            "stakingscript",
+            "strike_script_ref",
+            "tracker_asset_name",
+        ]
+    );
+    assert!(result.markdown.contains(
+        "- Tools: `add_stake` is `strike_staking_mainnet_add_stake`; `stake` is \
+         `strike_staking_mainnet_stake`; `withdraw_stake` is \
+         `strike_staking_mainnet_withdraw_stake`.\n"
+    ));
+    assert!(result.markdown.contains(
+        "- Set by the deployment, never ask the user for: mint_policy_id, staking_asset_name, \
+         staking_policy_id, stakingscript, strike_script_ref, tracker_asset_name.\n"
+    ));
 }
 
 #[tokio::test]
@@ -143,16 +180,20 @@ async fn every_invalid_fixture_is_rejected_with_its_rule() {
             "missing profile: `preview` is not defined in the TII (defined: local, preprod)",
         ),
         (
+            "old_frontmatter",
+            ErrorCode::RegistrationUnavailable,
+            "invalid skill SKILL.md: frontmatter `network` was removed",
+        ),
+        (
+            "unknown_dependency",
+            ErrorCode::RegistrationUnavailable,
+            "invalid skill SKILL.md: dependency `sender_address` is required for `swap`, which \
+             the TII does not define",
+        ),
+        (
             "wrong_network",
             ErrorCode::NetworkMismatch,
             "declares network mainnet, but its deployment profile serves preprod",
-        ),
-        (
-            "wrong_skill_binding",
-            ErrorCode::RegistrationUnavailable,
-            "incompatible skill binding: skill tii_digest is \
-             sha256:8da7d6658f6083325a644b7e1c6af6dc57494a7baf1addd7ed624499a2064bd3, \
-             the TII is sha256:8d5d715f300e618373b588af96f0cfb9b0a3904b3a34fc0038f72ebb1695da31",
         ),
     ];
     assert_eq!(
@@ -339,23 +380,38 @@ async fn rejects_bundles_that_break_the_other_rules() {
         "{message}"
     );
 
-    let bundle = transfer_copy(&dir, "skill_binding");
-    edit(
-        bundle.join("SKILL.md"),
-        "unknown/unknown:0.0.1",
-        "acme/transfer:0.1.0",
-    );
-    edit(
-        bundle.join("SKILL.md"),
-        "network: preprod",
-        "network: preview",
-    );
+    // Each removed binding key is named.
+    for key in ["protocol", "tii_digest", "network"] {
+        let bundle = transfer_copy(&dir, &format!("old_{key}"));
+        edit(
+            bundle.join("SKILL.md"),
+            "revision: 1\n",
+            &format!("revision: 1\n{key}: x\n"),
+        );
+        let message = rejection(&bundle).await;
+        assert!(
+            message.contains(&format!(
+                "invalid skill SKILL.md: frontmatter `{key}` was removed"
+            )),
+            "{message}"
+        );
+    }
+
+    let bundle = transfer_copy(&dir, "skill_dependency");
     edit(bundle.join("SKILL.md"), "[transfer]", "[transfer, swap]");
     assert!(rejection(&bundle).await.contains(
-        "incompatible skill binding: skill protocol is acme/transfer:0.1.0, the registration is \
-         unknown/unknown:0.0.1; skill network is preview, the registration serves preprod; \
-         skill dependency `sender_address` is required for `swap`, which the TII does not define"
+        "invalid skill SKILL.md: dependency `sender_address` is required for `swap`, which the \
+         TII does not define"
     ));
+
+    // The skill path defaults to SKILL.md when [skill] is left out.
+    let bundle = transfer_copy(&dir, "default_skill_path");
+    edit(
+        bundle.join("registration.toml"),
+        "[skill]\npath = \"SKILL.md\"\n",
+        "",
+    );
+    Registration::load(&bundle).await.unwrap();
 
     // A skill bound to the right TII, but the manifest omits the optional
     // digest: still loads.
@@ -368,22 +424,59 @@ async fn rejects_bundles_that_break_the_other_rules() {
     Registration::load(&bundle).await.unwrap();
 }
 
-#[tokio::test]
-async fn registry_bundles_must_not_carry_a_tii() {
-    let dir = scratch("registry");
-    let bundle = transfer_copy(&dir, "registry");
+/// The transfer bundle turned into a registry bundle in `dir/name`; nothing
+/// listens on its registry URL.
+fn registry_copy(dir: &Path, name: &str) -> PathBuf {
+    let bundle = transfer_copy(dir, name);
     edit(
         bundle.join("registration.toml"),
         "source = \"local\"",
         "source = \"registry\"\n\n[protocol.registry]\nurl = \"http://127.0.0.1:9\"\n\
-         ref = \"open-tx3/transfer:0.1.0\"\nmanifest_digest = \
-         \"sha256:b7b32dfa0fb9eda772700f8ba01a4d76084b2ea2e5883cf721db2505c6b35e77\"",
+         ref = \"open-tx3/transfer:0.1.1\"\nmanifest_digest = \
+         \"sha256:8d0f5230c24c8d2c88b7dc7d37ccd643dc60e6c589d7a2d495ed84b3b04cf46a\"",
     );
-    // Rejected before any fetch; nothing listens on the registry URL anyway.
+    bundle
+}
+
+#[tokio::test]
+async fn registry_bundles_carry_neither_tii_nor_skill() {
+    let dir = scratch("registry");
+    // Each is rejected before any fetch.
+    let bundle = registry_copy(&dir, "tii");
+    edit(
+        bundle.join("registration.toml"),
+        "[skill]\npath = \"SKILL.md\"\n",
+        "",
+    );
+    fs::remove_file(bundle.join("SKILL.md")).unwrap();
     assert!(rejection(&bundle).await.contains(
         "a registry-sourced bundle must not carry protocol.tii: its TII comes only from the \
          registry"
     ));
+
+    let bundle = registry_copy(&dir, "skill_file");
+    edit(
+        bundle.join("registration.toml"),
+        "[skill]\npath = \"SKILL.md\"\n",
+        "",
+    );
+    fs::remove_file(bundle.join("protocol.tii")).unwrap();
+    assert!(rejection(&bundle).await.contains(
+        "a registry-sourced bundle must not carry SKILL.md: its skill comes only from the \
+         registry"
+    ));
+
+    let bundle = registry_copy(&dir, "skill_table");
+    fs::remove_file(bundle.join("protocol.tii")).unwrap();
+    fs::remove_file(bundle.join("SKILL.md")).unwrap();
+    let message = rejection(&bundle).await;
+    assert!(
+        message.contains(
+            "invalid registration.toml: [skill] is not allowed when source = \"registry\": \
+             registry bundles take their skill from the artifact"
+        ),
+        "{message}"
+    );
 }
 
 #[tokio::test]

@@ -28,7 +28,7 @@ Prometheus metrics at `/metrics`; see [the operations guide](docs/operations.md)
 | `xtask` | Development and evidence tooling run as `cargo xtask` (`verify`, `transcript`); never shipped or released. |
 | `examples/config` | Example configurations, loaded by the tests. |
 | `docs/operations.md` | Operating a server: metrics, setting limits from them, and what is logged. |
-| `docs/skill-template.md` | The structure every consumption skill (`SKILL.md`) follows. |
+| `docs/skill-template.md` | The authoring guide for protocol consumption skills: the frontmatter and the seven sections every skill follows. |
 | `deploy/hosted/registrations` | The reviewed registration bundles served by the hosted deployment, each pinned to a published registry artifact. |
 | `docs/self-hosting.md` | Running your own server: the container, bundle authoring, networks, authentication, reloading and upgrading. |
 | `docs/stdio.md` | Registering `fluent serve --stdio` with Claude Desktop, MCP Inspector and other clients. |
@@ -183,8 +183,8 @@ prints one TOML `[[registration]]` table per registration (slug, protocol,
 network, profile, revision, digests, bundle) and one `[[rejected]]` table per
 rejected bundle (bundle, error code, message). A registry-sourced registration
 adds a `[registration.provenance]` table: `registry_url`, `ref`,
-`manifest_digest`, and, when the manifest has them, `source_digest` and
-`source_revision`. It exits non-zero when any bundle is rejected or the
+`manifest_digest`, `skill_digest`, and, when the manifest has them,
+`source_digest` and `source_revision`. It exits non-zero when any bundle is rejected or the
 directory cannot be read.
 
 ```sh
@@ -566,11 +566,17 @@ one bundle; entries whose names start with `.` (such as a cache) and plain
 files are skipped. Registrations are loaded once at startup: changing a bundle
 takes effect on restart.
 
+A registry-sourced bundle is only its manifest: the TII and the skill are
+layers of the pinned [registry artifact](#registry-artifacts). A local bundle
+carries both files.
+
 ```text
 registrations/
+  transfer_preprod/
+    registration.toml   manifest; source = "registry"
   strike_staking_mainnet/
-    registration.toml   manifest
-    SKILL.md            consumption skill
+    registration.toml   manifest; source = "local"
+    SKILL.md            consumption skill; source = "local" only
     protocol.tii        TII; source = "local" only
   .cache/               registry artifacts, by manifest digest
 ```
@@ -594,42 +600,50 @@ manifest_digest = "sha256:…"              # artifact manifest content digest
 [artifact]
 tii = "protocol.tii"                      # local only; default protocol.tii
 tii_digest = "sha256:…"                   # required for registry; checked if set
-[skill]
+[skill]                                   # local only
 path = "SKILL.md"                         # default SKILL.md
 [deployment]
 profile = "mainnet"                       # mainnet | preprod | preview
 network = "mainnet"                       # must be the profile's network
 ```
 
-A registry-sourced bundle carries no TII: its TII comes only from the
-digest-verified [registry fetch](#registry-artifacts).
+A registry-sourced bundle carries no TII and no skill, and its manifest has no
+`[skill]` table ("registry bundles take their skill from the artifact"): both
+come only from the digest-verified [registry fetch](#registry-artifacts).
 
 ### Registry artifacts
 
-At startup, each `source = "registry"` bundle's TII is fetched anonymously
-from `protocol.registry.url` by `ref`, for example
+At startup, each `source = "registry"` bundle's TII and skill are fetched
+anonymously from `protocol.registry.url` by `ref`, for example
 `oci.tx3.land/open-tx3/strike-staking:0.2.0`. The URL names only a scheme, a
 host and an optional port. The fetch:
 
 1. requires the SHA-256 of the returned manifest bytes to equal
    `manifest_digest`; otherwise the registration is rejected with "registry
    content changed", because the reference now names other content;
-2. takes the manifest's one `application/tii+json` layer, whose digest must be
-   SHA-256 and whose declared size must be at most 8 MiB;
-3. pulls that layer's blob, which must not exceed the declared size, and
-   requires its SHA-256 to equal the layer digest;
-4. records the `application/tx3` layer digest (`source_digest`) and the
+2. takes the manifest's one `application/tii+json` layer, whose declared
+   size must be at most 8 MiB, and its one `application/tx3-skill+markdown`
+   layer, whose declared size must be at most 256 KiB; both digests must be
+   SHA-256. An artifact without a skill layer is rejected ("artifact carries
+   no skill layer"), and so is one with two;
+3. pulls both layers' blobs, which must not exceed their declared sizes, and
+   requires each SHA-256 to equal its layer digest;
+4. records the `application/tx3` layer digest (`source_digest`), when
+   present, the skill layer digest (`skill_digest`) and the
    `org.opencontainers.image.revision` manifest annotation
    (`source_revision`), when present, as the registration's provenance.
 
 The TII's digest must then equal `artifact.tii_digest`, and every rule below
-applies as it does to a local TII. Provenance records where the bytes came
-from; it is not a verified publisher identity.
+applies as it does to a local TII and skill. Provenance records where the
+bytes came from; it is not a verified publisher identity. The manifest digest
+covers the TII and the skill together, so pinning it is how an operator
+approves both.
 
-The verified manifest and TII are cached in `[registrations].dir/.cache/` as
-`{manifest_digest}.manifest.json` and `{manifest_digest}.tii`. When both are
-present, the manifest hashes to `manifest_digest` and the TII hashes to its
-layer digest, the cached copy is used and no request is made. Cached files
+The verified manifest, TII and skill are cached in
+`[registrations].dir/.cache/` as `{manifest_digest}.manifest.json`,
+`{manifest_digest}.tii` and `{manifest_digest}.skill.md`. When all three are
+present, the manifest hashes to `manifest_digest` and the TII and the skill
+hash to their layer digests, the cached copy is used and no request is made. Cached files
 that do not verify are ignored and replaced by a fresh fetch. Failing to write
 the cache is logged and does not reject the registration.
 
@@ -639,17 +653,16 @@ logged at `warn` level.
 
 ### `SKILL.md`
 
-YAML frontmatter between two `---` lines, then the Markdown body, which is
-kept verbatim. Unknown frontmatter keys are errors.
+The consumption skill: the skill layer of a registry artifact, or the
+`SKILL.md` of a local bundle. Either way it is YAML frontmatter between two
+`---` lines, then the Markdown body, which is kept verbatim. Unknown
+frontmatter keys are errors.
 
 ```yaml
 ---
-name: strike-staking
-description: One sentence ending with when to use the skill.
+name: strike-staking                      # ^[a-z][a-z0-9-]{1,63}$
+description: One sentence ending with "; use when …".
 license: Apache-2.0                       # optional
-protocol: open-tx3/strike-staking:0.2.0   # scope/name:version
-tii_digest: sha256:…                      # digest of the registration's TII
-network: mainnet
 revision: 1                               # the skill's own revision
 dependencies:                             # optional
   - id: strike_balance
@@ -658,10 +671,16 @@ dependencies:                             # optional
 ---
 ```
 
+A skill holds for every deployment of its protocol version: it names no
+network, no address prefix and no tool. Fluent v0.1's binding keys,
+`protocol`, `tii_digest` and `network`, are rejected by name; the artifact
+binds the skill to its protocol and TII, and `fluent_get_skill` states the
+deployment (see [Tool catalog](#tool-catalog)).
+
 The body's structure, and what each section tells the assistant, is set by
-the [skill template](docs/skill-template.md); the hosted bundles in
-[`deploy/hosted/registrations`](deploy/hosted/registrations) are tested
-against it.
+the [skill template](docs/skill-template.md); the skills of the artifacts the
+hosted bundles in [`deploy/hosted/registrations`](deploy/hosted/registrations)
+pin are tested against it.
 
 ### Rules
 
@@ -669,6 +688,8 @@ A bundle is rejected, without stopping the others, when:
 
 - `registration.toml`, the TII or the skill cannot be read or parsed; the TII
   must parse as TII (`tx3_sdk::tii::Protocol` and `tii::spec::TiiFile`);
+- a registry-sourced bundle has a `[skill]` table, or carries `protocol.tii`
+  or `SKILL.md`;
 - a registry artifact cannot be fetched or verified, as described in
   [Registry artifacts](#registry-artifacts);
 - the manifest breaks a rule above, or its `tii_digest` differs from the TII's;
@@ -677,9 +698,9 @@ A bundle is rejected, without stopping the others, when:
   `preview` (so `local` is rejected);
 - `deployment.network` differs from the profile's network
   (`network_mismatch`);
-- the skill's `protocol`, `tii_digest` or `network` differs from the
-  registration, or a dependency names a transaction the TII does not define
-  ("incompatible skill binding");
+- the skill carries a removed key (`protocol`, `tii_digest` or `network`),
+  its `name` breaks its pattern, or a dependency names a transaction the TII
+  does not define;
 - another loaded bundle has the same slug: every claimant is rejected.
 
 Every rejection except `network_mismatch` has the code
@@ -688,7 +709,8 @@ broken rule.
 
 ### Digests and revision
 
-`tii_digest` and `skill_digest` are `sha256:<hex>` over the exact file bytes.
+`tii_digest` and `skill_digest` are `sha256:<hex>` over the exact bytes,
+whether they come from a layer or from a file.
 The revision is the first 12 hex digits of the SHA-256 of the string
 `{tii_digest}{skill_digest}{profile}{network}`, digests in their `sha256:<hex>`
 form:
@@ -740,8 +762,32 @@ error for the whole catalog.
 
 | Fixed tool | Input | Output | Annotations |
 | --- | --- | --- | --- |
-| `fluent_get_skill` | `{ protocol }`: a registration slug or `scope/name` | `{ protocol: { scope, name, version, registration_slug, registration_revision, network }, skill_revision, dependencies, markdown }` | read-only, idempotent, closed world |
+| `fluent_get_skill` | `{ protocol }`: a registration slug or `scope/name` | `{ protocol: { scope, name, version, registration_slug, registration_revision, network }, skill_revision, dependencies, deployment: { profile, network, tools: [{ tx, tool }], bound }, markdown }`: `markdown` is the skill body with a generated `## Deployment` section after its `# ` title (see below) | read-only, idempotent, closed world |
 | `fluent_inspect_address` | `{ address }` | an `AddressReport` object | read-only, idempotent, closed world |
+
+Skills are network-agnostic, so `fluent_get_skill` supplies what they leave
+to the deployment. `deployment` names the profile, the network, the tool of
+each transaction, and the parties and environment fields the profile binds.
+`markdown` is the skill body with this section inserted after its first line
+when that line is a `# ` title, and before the body otherwise:
+
+```markdown
+## Deployment
+
+Tx3 Fluent serves this protocol, {scope}/{name}:{version}, on {network} (profile `{profile}`).
+
+- Tools: `{tx}` is `{tool}`[; `{tx}` is `{tool}`…].
+- Set by the deployment, never ask the user for: {bound names, comma-separated, or "nothing"}.
+- Addresses: {the network's address line}
+- Run `fluent_inspect_address` on every address before using it, and check its network against {network}.
+- Every tool prepares an UNSIGNED transaction. Nothing is signed or submitted.
+```
+
+The address line says mainnet addresses start with `addr1` and stake
+addresses with `stake1`, with real ADA; on preprod and preview, that addresses
+start with `addr_test1` and `stake_test1`, look the same on both testnets so
+the network must be confirmed with the user, and that test ADA has no
+monetary value.
 
 ## Preparing transactions
 
@@ -828,9 +874,10 @@ Nothing the engine logs contains an argument value or an API key.
   `Registration` exposes its `Manifest`, `SkillDocument`, TII, digests,
   revision and, for registry bundles, `provenance()`, and cannot be changed
   once loaded.
-- `fluent_core::registry`: `OciFetcher::fetch_tii(&RegistrySource)` returns a
-  `FetchedArtifact` (the verified TII bytes, its `Provenance` and whether it
-  came from the cache) or a `FetchError` naming the failed check.
+- `fluent_core::registry`: `OciFetcher::fetch_artifact(&RegistrySource)`
+  returns a `FetchedArtifact` (the verified TII and skill bytes, its
+  `Provenance` and whether it came from the cache) or a `FetchError` naming
+  the failed check.
 - `fluent_core::catalog`: `build_tools(&Registration)` and `fixed_tools()`
   return `ToolDescriptor`s (`name`, `title`, `description`, `input_schema`,
   `output_schema`, `annotations`, `registration_slug`, `tx_name`);

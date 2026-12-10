@@ -199,7 +199,7 @@ fn hosted_dir() -> PathBuf {
 }
 
 /// A local registry serving every pinned artifact in `fixtures/registry/`
-/// (`{repository}/{tag}/manifest.json` and `protocol.tii`).
+/// (`{repository}/{tag}/manifest.json`, `protocol.tii` and `SKILL.md`).
 async fn registry() -> MockServer {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
@@ -226,6 +226,7 @@ async fn registry() -> MockServer {
                     .into_owned();
                 let manifest = std::fs::read(tag.join("manifest.json")).expect("manifest");
                 let tii = std::fs::read(tag.join("protocol.tii")).expect("TII");
+                let skill = std::fs::read(tag.join("SKILL.md")).expect("skill");
                 Mock::given(method("GET"))
                     .and(path(format!("/v2/{repository}/manifests/{tag_name}")))
                     .respond_with(
@@ -234,16 +235,19 @@ async fn registry() -> MockServer {
                     )
                     .mount(&server)
                     .await;
-                Mock::given(method("GET"))
-                    .and(path(format!(
-                        "/v2/{repository}/blobs/{}",
-                        fluent_core::registration::sha256_digest(&tii)
-                    )))
-                    .respond_with(
-                        ResponseTemplate::new(200).set_body_raw(tii, "application/octet-stream"),
-                    )
-                    .mount(&server)
-                    .await;
+                for blob in [tii, skill] {
+                    Mock::given(method("GET"))
+                        .and(path(format!(
+                            "/v2/{repository}/blobs/{}",
+                            fluent_core::registration::sha256_digest(&blob)
+                        )))
+                        .respond_with(
+                            ResponseTemplate::new(200)
+                                .set_body_raw(blob, "application/octet-stream"),
+                        )
+                        .mount(&server)
+                        .await;
+                }
             }
         }
     }

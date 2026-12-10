@@ -209,14 +209,14 @@ fn registrations_check_prints_each_registration() {
             ("protocol", "strike-finance/strike-staking:0.1.0"),
             ("network", "mainnet"),
             ("profile", "mainnet"),
-            ("revision", "ec7797deaa59"),
+            ("revision", "f8c96657cc82"),
             (
                 "tii_digest",
                 "sha256:8da7d6658f6083325a644b7e1c6af6dc57494a7baf1addd7ed624499a2064bd3",
             ),
             (
                 "skill_digest",
-                "sha256:17744829d0f6f415d6c3f5a433d6568987016508edc6a0f170145a3779f128ae",
+                "sha256:9d3555013e95d2b71af7347b89c5ff4746325040e7c49634f00db68154f6a1bb",
             ),
         ],
         [
@@ -224,14 +224,14 @@ fn registrations_check_prints_each_registration() {
             ("protocol", "unknown/unknown:0.0.1"),
             ("network", "preprod"),
             ("profile", "preprod"),
-            ("revision", "04948dcd8aa4"),
+            ("revision", "0032cd059bfb"),
             (
                 "tii_digest",
                 "sha256:8d5d715f300e618373b588af96f0cfb9b0a3904b3a34fc0038f72ebb1695da31",
             ),
             (
                 "skill_digest",
-                "sha256:95afa7141036ade51321df3e8f203727240f0bebd14fd583c0a7be7d56fbe0cd",
+                "sha256:448fb5bf8639b9f6c546c12d40e8f0c8b99c40b614e20f7eba034270fd253169",
             ),
         ],
     ];
@@ -258,7 +258,7 @@ fn registrations_check_prints_rejections_and_fails() {
     assert!(!output.status.success());
     assert!(!report.contains_key("registration"), "{report}");
     assert!(
-        stderr(&output).contains("5 of 5 registration bundles rejected"),
+        stderr(&output).contains("6 of 6 registration bundles rejected"),
         "{}",
         stderr(&output)
     );
@@ -267,8 +267,9 @@ fn registrations_check_prints_rejections_and_fails() {
         ("local_profile", "registration_unavailable"),
         ("malformed_tii", "registration_unavailable"),
         ("missing_profile", "registration_unavailable"),
+        ("old_frontmatter", "registration_unavailable"),
+        ("unknown_dependency", "registration_unavailable"),
         ("wrong_network", "network_mismatch"),
-        ("wrong_skill_binding", "registration_unavailable"),
     ];
     let printed = rows(&report, "rejected");
     assert_eq!(printed.len(), expected.len(), "{report}");
@@ -313,6 +314,7 @@ fn registrations_check_prints_registry_provenance() {
     }
     let transfer = registrations("valid/transfer_preprod");
     let tii = std::fs::read(transfer.join("protocol.tii")).unwrap();
+    let skill = std::fs::read(transfer.join("SKILL.md")).unwrap();
     let source = b"tx transfer() {}\n";
     let layer = |media_type: &str, bytes: &[u8]| {
         serde_json::json!({
@@ -329,7 +331,11 @@ fn registrations_check_prints_registry_provenance() {
             "digest": sha256_digest(b"{}"),
             "size": 2,
         },
-        "layers": [layer("application/tx3", source), layer("application/tii+json", &tii)],
+        "layers": [
+            layer("application/tx3", source),
+            layer("application/tii+json", &tii),
+            layer("application/tx3-skill+markdown", &skill),
+        ],
         "annotations": { "org.opencontainers.image.revision": "6bcfa90f" },
     }))
     .unwrap();
@@ -338,11 +344,12 @@ fn registrations_check_prints_registry_provenance() {
     std::fs::create_dir_all(&cache).unwrap();
     std::fs::write(cache.join(format!("{digest}.manifest.json")), &manifest).unwrap();
     std::fs::write(cache.join(format!("{digest}.tii")), &tii).unwrap();
+    std::fs::write(cache.join(format!("{digest}.skill.md")), &skill).unwrap();
 
     let bundle = dir.join("transfer");
     std::fs::create_dir_all(&bundle).unwrap();
-    std::fs::copy(transfer.join("SKILL.md"), bundle.join("SKILL.md")).unwrap();
     let text = std::fs::read_to_string(transfer.join("registration.toml")).unwrap();
+    let text = text.replacen("[skill]\npath = \"SKILL.md\"\n\n", "", 1);
     let text = text.replacen(
         "source = \"local\"",
         &format!(
@@ -357,7 +364,7 @@ fn registrations_check_prints_registry_provenance() {
     assert!(output.status.success(), "{}", stderr(&output));
     let printed = rows(&report, "registration");
     assert_eq!(printed.len(), 1, "{report}");
-    assert_eq!(printed[0]["revision"].as_str(), Some("04948dcd8aa4"));
+    assert_eq!(printed[0]["revision"].as_str(), Some("0032cd059bfb"));
     let provenance = printed[0]["provenance"]
         .as_table()
         .expect("a provenance table");
@@ -365,6 +372,7 @@ fn registrations_check_prints_registry_provenance() {
         ("registry_url", "http://127.0.0.1:9".to_string()),
         ("ref", "unknown/unknown:0.0.1".to_string()),
         ("manifest_digest", digest),
+        ("skill_digest", sha256_digest(&skill)),
         ("source_digest", sha256_digest(source)),
         ("source_revision", "6bcfa90f".to_string()),
     ];

@@ -1,15 +1,19 @@
-//! `SKILL.md`: the consumption skill bound to a registration.
+//! The consumption skill of a registration: the skill layer of its registry
+//! artifact, or the `SKILL.md` of a local bundle.
 
 use schemars::JsonSchema;
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
-use super::manifest::Network;
+/// Frontmatter keys Fluent v0.1 skills carried and that are now rejected:
+/// the artifact binds the skill to its protocol and TII, and Fluent states
+/// the network.
+pub const REMOVED_KEYS: [&str; 3] = ["protocol", "tii_digest", "network"];
 
 /// A consumption skill: YAML frontmatter followed by a Markdown body.
 ///
-/// The frontmatter binds the skill to one protocol version, TII digest and
-/// network; the loader rejects a skill whose binding does not match its
-/// registration. Unknown frontmatter keys are errors.
+/// A skill holds for every deployment of its protocol version: it names no
+/// network. Unknown frontmatter keys are errors.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SkillDocument {
     /// The skill name.
@@ -18,12 +22,6 @@ pub struct SkillDocument {
     pub description: String,
     /// The skill's license, for example `Apache-2.0`.
     pub license: Option<String>,
-    /// The protocol the skill explains, as `scope/name:version`.
-    pub protocol: String,
-    /// The `sha256:<hex>` digest of the TII the skill was written against.
-    pub tii_digest: String,
-    /// The network the skill's guidance applies to.
-    pub network: Network,
     /// The skill's own revision, starting at 1.
     pub revision: u32,
     /// What the assistant must obtain outside Fluent.
@@ -52,12 +50,16 @@ struct Frontmatter {
     description: String,
     #[serde(default)]
     license: Option<String>,
-    protocol: String,
-    tii_digest: String,
-    network: Network,
     revision: u32,
     #[serde(default)]
     dependencies: Vec<SkillDependency>,
+    // Accepted only to be rejected by name; see `REMOVED_KEYS`.
+    #[serde(default)]
+    protocol: Option<IgnoredAny>,
+    #[serde(default)]
+    tii_digest: Option<IgnoredAny>,
+    #[serde(default)]
+    network: Option<IgnoredAny>,
 }
 
 impl SkillDocument {
@@ -73,6 +75,24 @@ impl SkillDocument {
         })?;
 
         let mut problems = Vec::new();
+        for (key, present) in REMOVED_KEYS.into_iter().zip([
+            front.protocol.is_some(),
+            front.tii_digest.is_some(),
+            front.network.is_some(),
+        ]) {
+            if present {
+                problems.push(format!(
+                    "frontmatter `{key}` was removed: the artifact binds the skill to its \
+                     protocol and TII, and Fluent states the network"
+                ));
+            }
+        }
+        if !is_skill_name(&front.name) {
+            problems.push(format!(
+                "frontmatter `name` `{}` must match ^[a-z][a-z0-9-]{{1,63}}$",
+                front.name
+            ));
+        }
         for (key, value) in [("name", &front.name), ("description", &front.description)] {
             if value.trim().is_empty() {
                 problems.push(format!("frontmatter `{key}` must not be empty"));
@@ -89,14 +109,19 @@ impl SkillDocument {
             name: front.name,
             description: front.description,
             license: front.license,
-            protocol: front.protocol,
-            tii_digest: front.tii_digest,
-            network: front.network,
             revision: front.revision,
             dependencies: front.dependencies,
             body: body.to_string(),
         })
     }
+}
+
+/// Whether `name` matches `^[a-z][a-z0-9-]{1,63}$`.
+fn is_skill_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && (2..=64).contains(&name.len())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 /// Splits `text` into its frontmatter and body, or `None` when it has no
@@ -131,9 +156,6 @@ mod tests {
         name: transfer\n\
         description: Move ADA between two addresses. Use when the user asks to send ADA.\n\
         license: Apache-2.0\n\
-        protocol: acme/transfer:0.1.0\n\
-        tii_digest: sha256:fcc527ea7165969f472870772b64cdbe9b4ad59ad27231790bc484de79983014\n\
-        network: preprod\n\
         revision: 2\n\
         dependencies:\n\
         \x20 - id: sender_address\n\
@@ -149,8 +171,6 @@ mod tests {
         let skill = SkillDocument::parse(SKILL).unwrap();
         assert_eq!(skill.name, "transfer");
         assert_eq!(skill.license.as_deref(), Some("Apache-2.0"));
-        assert_eq!(skill.protocol, "acme/transfer:0.1.0");
-        assert_eq!(skill.network, Network::Preprod);
         assert_eq!(skill.revision, 2);
         assert_eq!(
             skill.dependencies,
@@ -200,17 +220,13 @@ mod tests {
     #[test]
     fn errors_report_the_line_in_the_file() {
         let err = SkillDocument::parse(&SKILL.replace("revision: 2", "revision: two")).unwrap_err();
-        assert!(err.ends_with("invalid u32 at line 8, column 11"), "{err}");
+        assert!(err.ends_with("invalid u32 at line 5, column 11"), "{err}");
     }
 
     #[test]
     fn rejects_missing_unknown_and_invalid_fields() {
         for (edit, expected) in [
-            (SKILL.replace("network: preprod\n", ""), "network"),
-            (
-                SKILL.replace("network: preprod", "network: devnet"),
-                "devnet",
-            ),
+            (SKILL.replace("revision: 2\n", ""), "revision"),
             (SKILL.replace("revision: 2", "revision: two"), "invalid u32"),
             (SKILL.replace("license:", "licence:"), "licence"),
             (
@@ -230,11 +246,48 @@ mod tests {
                 "frontmatter `revision` starts at 1",
             ),
             (
-                SKILL.replace("name: transfer", "name: \"\""),
-                "frontmatter `name` must not be empty",
+                SKILL.replace("name: transfer", "name: Transfer_1"),
+                "frontmatter `name` `Transfer_1` must match ^[a-z][a-z0-9-]{1,63}$",
+            ),
+            (
+                SKILL.replace(
+                    "description: Move ADA between two addresses. Use when the user asks to send ADA.",
+                    "description: \"\"",
+                ),
+                "frontmatter `description` must not be empty",
             ),
         ] {
-            assert_eq!(SkillDocument::parse(&edit).unwrap_err(), expected);
+            let err = SkillDocument::parse(&edit).unwrap_err();
+            assert!(err.starts_with(expected), "{expected}: {err}");
+        }
+    }
+
+    #[test]
+    fn rejects_the_removed_binding_keys_by_name() {
+        for (line, key) in [
+            ("protocol: acme/transfer:0.1.0\n", "protocol"),
+            ("tii_digest: sha256:00\n", "tii_digest"),
+            ("network: preprod\n", "network"),
+        ] {
+            let text = SKILL.replace("revision: 2\n", &format!("revision: 2\n{line}"));
+            let err = SkillDocument::parse(&text).unwrap_err();
+            assert_eq!(
+                err,
+                format!(
+                    "frontmatter `{key}` was removed: the artifact binds the skill to its \
+                     protocol and TII, and Fluent states the network"
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn skill_names_follow_the_contract() {
+        for name in ["transfer", "strike-staking", "a1"] {
+            assert!(is_skill_name(name), "{name}");
+        }
+        for name in ["", "a", "1abc", "-abc", "Abc", "a_b", &"a".repeat(65)] {
+            assert!(!is_skill_name(name), "{name}");
         }
     }
 }

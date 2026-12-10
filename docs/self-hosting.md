@@ -139,24 +139,31 @@ docker run --rm -v ~/fluent:/data ghcr.io/tx3-lang/tx3-fluent:latest \
 
 ## Authoring a bundle
 
-A bundle is a directory under `[registrations].dir` with three files:
+A bundle is a directory under `[registrations].dir`. There are two kinds.
 
-```text
-registrations/
-  my_protocol_preprod/
-    registration.toml
-    SKILL.md
-    protocol.tii
-```
+- **Registry bundles** pin a published protocol artifact by its manifest
+  digest. The bundle is only `registration.toml`: the TII and the
+  consumption skill are layers of the artifact, and the manifest digest covers
+  both, so pinning it is your review of the protocol and of the instructions
+  its skill gives the assistant. See
+  [Registry artifacts](../README.md#registry-artifacts).
+- **Local bundles** carry their own TII and skill, for a protocol that is not
+  published, or while you write its skill:
 
-1. **The TII.** Copy the protocol's TII file into the bundle as
-   `protocol.tii`. Its `protocol` block names the scope, name and version the
-   manifest must repeat, and it must define the deployment profile you use.
-   To take the TII from the registry instead, leave it out and set
-   `source = "registry"`; see
-   [Registry artifacts](../README.md#registry-artifacts).
+  ```text
+  registrations/
+    my_protocol_preprod/
+      registration.toml
+      SKILL.md
+      protocol.tii
+  ```
 
-2. **`registration.toml`**, the manifest:
+1. **The TII** (local bundles). Copy the protocol's TII file into the bundle
+   as `protocol.tii`. Its `protocol` block names the scope, name and version
+   the manifest must repeat, and it must define the deployment profile you
+   use.
+
+2. **`registration.toml`**, the manifest. A local bundle:
 
    ```toml
    slug = "my_protocol_preprod"   # unique; ^[a-z][a-z0-9_]{2,40}$; prefixes the tool names
@@ -171,7 +178,7 @@ registrations/
    tii = "protocol.tii"            # the default
    tii_digest = "sha256:…"         # optional for local bundles; checked when set
 
-   [skill]
+   [skill]                         # local bundles only; optional
    path = "SKILL.md"               # the default
 
    [deployment]
@@ -179,33 +186,50 @@ registrations/
    network = "preprod"             # the profile's network, and a [networks.<name>] table
    ```
 
-3. **`SKILL.md`**, the consumption skill an assistant reads through
-   `fluent_get_skill` before calling the protocol's tools. YAML frontmatter,
-   then Markdown:
+   A registry bundle sets `source = "registry"`, adds a `[protocol.registry]`
+   table with `url`, `ref` and `manifest_digest`, requires
+   `artifact.tii_digest`, and has no `[skill]` table:
+
+   ```toml
+   [protocol.registry]
+   url = "https://oci.tx3.land"
+   ref = "my-org/my-protocol:0.1.0"
+   manifest_digest = "sha256:…"    # the artifact manifest's content digest
+
+   [artifact]
+   tii_digest = "sha256:…"         # the application/tii+json layer digest
+   ```
+
+3. **`SKILL.md`** (local bundles), the consumption skill an assistant reads
+   through `fluent_get_skill` before calling the protocol's tools. Write it
+   as the [skill template](skill-template.md) describes, the same way a
+   publisher writes the skill layer of an artifact: YAML frontmatter, then
+   Markdown, true for every deployment of the protocol version.
 
    ```markdown
    ---
    name: my-protocol
-   description: What the protocol does, ending with when to use this skill.
-   protocol: my-org/my-protocol:0.1.0
-   tii_digest: sha256:…
-   network: preprod
+   description: Prepares … with my-org/my-protocol; use when the user wants to ….
+   license: Apache-2.0
    revision: 1
    dependencies:
      - id: user_address
-       description: The user's bech32 preprod address.
+       description: The user's own bech32 address on the deployment's network.
        required_for: [transfer]
    ---
-   # my-protocol
+   # My protocol
 
-   How to call each transaction, what to ask the user, what to check in the
-   summary before they sign.
+   ## Purpose
+   …
    ```
 
-   `protocol`, `tii_digest` and `network` must match the bundle.
-   `dependencies` lists what the assistant must obtain elsewhere, and each
-   `required_for` names transactions the TII defines. Bump `revision` when
-   you change the skill.
+   The skill names no network, address prefix or tool: `fluent_get_skill`
+   adds a `## Deployment` section after the title that states them for your
+   deployment. `protocol`, `tii_digest` and `network` are no longer
+   frontmatter keys, and a skill that still carries one is rejected naming
+   it. `dependencies` lists what the assistant must obtain elsewhere, and
+   each `required_for` names transactions the TII defines. Bump `revision`
+   when you change the skill.
 
 4. **Digests.** `tii_digest` is `sha256:` followed by the SHA-256 of the TII
    file's exact bytes:
@@ -221,13 +245,14 @@ registrations/
    ```
 
    It prints a `[[registration]]` table per accepted bundle with its
-   `tii_digest`, `skill_digest` and `revision`, and a `[[rejected]]` table per
-   rejected bundle with the broken rule. A mismatched digest is reported with
-   both values, for example `incompatible skill binding: skill tii_digest is
-   sha256:…, the TII is sha256:…`. The command exits non-zero while any
-   bundle is rejected. The revision changes whenever the TII, the skill, the
-   profile or the network does; hosted users must re-enable a registration
-   whose revision changed.
+   `tii_digest`, `skill_digest` and `revision` (and, for a registry bundle,
+   its provenance, including the skill layer digest), and a `[[rejected]]`
+   table per rejected bundle with the broken rule. A mismatched digest is
+   reported with both values, for example `TII digest mismatch:
+   registration.toml declares sha256:…, the TII is sha256:…`. The command
+   exits non-zero while any bundle is rejected. The revision changes whenever
+   the TII, the skill, the profile or the network does; hosted users must
+   re-enable a registration whose revision changed.
 
 The full rules are in [Registration bundles](../README.md#registration-bundles).
 

@@ -33,7 +33,7 @@
   "protocol": {
     "name": "transfer",
     "scope": "open-tx3",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "tii": {
     "version": "v1beta0"

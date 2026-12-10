@@ -1,12 +1,12 @@
 //! The transaction preparation engine.
 //!
-//! [`Engine::prepare`] turns a [`PrepareRequest`] (a registration slug, a
-//! transaction name and the caller's arguments) into a
+//! [`Engine::prepare`] turns a [`PrepareRequest`] (a registration slug, a TII
+//! profile, a transaction name and the caller's arguments) into a
 //! [`PreparedTransaction`] or a classified [`FluentError`]:
 //!
-//! 1. find the registration (`unknown_protocol`), check that the server has a
-//!    resolver for its network (`network_mismatch`), and find the
-//!    transaction (`unknown_transaction`);
+//! 1. find the eligible deployment of the registration on that profile
+//!    (`unknown_protocol`, naming the deployment id), then the transaction
+//!    (`unknown_transaction`);
 //! 2. check the arguments against the transaction's tool input schema and the
 //!    values the deployment profile binds ([`arguments`]);
 //! 3. resolve through the Rust SDK against the network's TRP endpoint, within
@@ -16,7 +16,7 @@
 //!    only, and check the resolver's transaction hash against the hash of the
 //!    body bytes (`internal` when they differ).
 //!
-//! The SDK client of each registration is built once, when the engine is,
+//! The SDK client of each deployment is built once, when the engine is,
 //! against its network's endpoint, with the `dmtr-api-key` header when the
 //! network's `trp_api_key_env` is set, and with the deployment profile
 //! selected; so the SDK sends the profile's environment values as arguments.
@@ -39,7 +39,7 @@ use tx3_sdk::facade::{self, Party, ResolvedTx, Tx3Client};
 use crate::config::{Config, NetworkConfig};
 use crate::envelope::{PreparedTransaction, ProtocolRef};
 use crate::error::FluentError;
-use crate::registration::{Catalog, Registration};
+use crate::registration::{Catalog, Deployment, deployment_id};
 use crate::summary;
 
 pub use arguments::{ArgumentRules, CheckedArguments};
@@ -53,6 +53,8 @@ pub const API_KEY_HEADER: &str = "dmtr-api-key";
 pub struct PrepareRequest {
     /// The registration slug.
     pub registration: String,
+    /// The TII profile of the deployment.
+    pub profile: String,
     /// The transaction name, as the TII spells it.
     pub tx: String,
     /// The caller's arguments: a JSON object keyed as the tool's input
@@ -60,68 +62,58 @@ pub struct PrepareRequest {
     pub args: Value,
 }
 
-/// Prepares unsigned transactions for the loaded registrations.
+/// Prepares unsigned transactions for the catalog's eligible deployments.
 ///
 /// Built once at startup from the configuration's networks and limits and
 /// the loaded [`Catalog`]; immutable afterwards.
 pub struct Engine {
-    registrations: BTreeMap<String, Slot>,
-    /// The names of the networks the configuration has resolvers for.
-    networks: Vec<String>,
+    /// Deployments by id.
+    deployments: BTreeMap<String, Slot>,
     resolver_timeout: Duration,
 }
 
-/// What the engine holds for one registration.
+/// What the engine holds for one deployment.
 enum Slot {
     Ready(Box<Target>),
-    /// The configuration has no resolver for the registration's network.
-    NetworkNotServed(String),
     /// Its SDK client or an input schema could not be built.
     Broken(String),
 }
 
-/// A registration the engine can prepare transactions for.
+/// A deployment the engine can prepare transactions for.
 struct Target {
-    registration: Arc<Registration>,
+    deployment: Deployment,
     client: Tx3Client,
     transactions: BTreeMap<String, ArgumentRules>,
 }
 
 impl Engine {
-    /// Builds the engine: one SDK client per registration, against the
+    /// Builds the engine: one SDK client per eligible deployment, against the
     /// resolver `config` defines for its network, and the argument rules of
-    /// each of its transactions.
+    /// each of its transactions. A deployment on a network `config` has no
+    /// resolver for is not eligible, and is left out.
     ///
-    /// A registration whose network has no resolver, or whose client or
-    /// argument rules cannot be built, is kept and reported by
-    /// [`Engine::prepare`] as `network_mismatch` or
-    /// `registration_unavailable`; the others are unaffected.
+    /// A deployment whose client or argument rules cannot be built is kept
+    /// and reported by [`Engine::prepare`] as `registration_unavailable`; the
+    /// others are unaffected.
     pub fn new(config: &Config, catalog: &Catalog) -> Engine {
-        let registrations = catalog
-            .iter()
-            .map(|registration| {
-                let slug = registration.slug().to_string();
-                let network = registration.network().as_str();
-                let slot = match config.networks.get(network) {
-                    None => {
-                        warn!(registration = %slug, %network, "no resolver configured for the registration's network");
-                        Slot::NetworkNotServed(network.to_string())
+        let deployments = catalog
+            .deployments()
+            .filter_map(|deployment| {
+                let id = deployment.id();
+                let resolver = config.networks.get(deployment.network().as_str())?;
+                let slot = match Target::new(deployment.clone(), resolver) {
+                    Ok(target) => Slot::Ready(Box::new(target)),
+                    Err(reason) => {
+                        warn!(deployment = %id, %reason, "deployment unavailable");
+                        Slot::Broken(reason)
                     }
-                    Some(resolver) => match Target::new(Arc::clone(registration), resolver) {
-                        Ok(target) => Slot::Ready(Box::new(target)),
-                        Err(reason) => {
-                            warn!(registration = %slug, %reason, "registration unavailable");
-                            Slot::Broken(reason)
-                        }
-                    },
                 };
-                (slug, slot)
+                Some((id, slot))
             })
             .collect();
 
         Engine {
-            registrations,
-            networks: config.networks.keys().cloned().collect(),
+            deployments,
             resolver_timeout: Duration::from_secs(config.limits.resolver_timeout_secs),
         }
     }
@@ -134,21 +126,16 @@ impl Engine {
     ) -> Result<PreparedTransaction, FluentError> {
         let PrepareRequest {
             registration: slug,
+            profile,
             tx,
             args,
         } = request;
-        let target = match self.registrations.get(&slug) {
-            None => return Err(FluentError::UnknownProtocol { protocol: slug }),
-            Some(Slot::NetworkNotServed(network)) => {
-                return Err(FluentError::NetworkMismatch {
-                    requested: network.clone(),
-                    available: self.networks.clone(),
-                    registration: None,
-                });
-            }
+        let id = deployment_id(&slug, &profile);
+        let target = match self.deployments.get(&id) {
+            None => return Err(FluentError::UnknownProtocol { protocol: id }),
             Some(Slot::Broken(reason)) => {
                 return Err(FluentError::RegistrationUnavailable {
-                    registration: slug,
+                    registration: id,
                     reason: reason.clone(),
                 });
             }
@@ -156,22 +143,22 @@ impl Engine {
         };
         let Some(rules) = target.transactions.get(&tx) else {
             return Err(FluentError::UnknownTransaction {
-                protocol: slug,
+                protocol: id,
                 transaction: tx,
             });
         };
         let checked = rules.check(&args)?;
 
-        let network = target.registration.network().as_str();
+        let network = target.deployment.network().as_str();
         let resolution = Resolution {
-            registration: &slug,
+            registration: &id,
             network,
         };
-        debug!(registration = %slug, %tx, %network, "resolving transaction");
+        debug!(deployment = %id, %tx, %network, "resolving transaction");
         let resolved = tokio::time::timeout(self.resolver_timeout, target.resolve(&tx, checked))
             .await
             .map_err(|_| {
-                warn!(registration = %slug, %network, "resolver timed out");
+                warn!(deployment = %id, %network, "resolver timed out");
                 FluentError::ResolverTimeout {
                     timeout_secs: self.resolver_timeout.as_secs(),
                 }
@@ -181,7 +168,7 @@ impl Engine {
         let decoded = summary::decode(&resolved.tx_hex)?;
         if !decoded.tx_hash.eq_ignore_ascii_case(&resolved.hash) {
             warn!(
-                registration = %slug,
+                deployment = %id,
                 resolver_tx_hash = %resolved.hash,
                 computed_tx_hash = %decoded.tx_hash,
                 "resolver transaction hash differs from the body hash"
@@ -194,9 +181,10 @@ impl Engine {
                 }),
             ));
         }
-        debug!(registration = %slug, %tx, tx_hash = %decoded.tx_hash, "prepared transaction");
+        debug!(deployment = %id, %tx, tx_hash = %decoded.tx_hash, "prepared transaction");
 
-        let registration = &target.registration;
+        let deployment = &target.deployment;
+        let registration = deployment.registration();
         let protocol = &registration.manifest().protocol;
         Ok(PreparedTransaction::new(
             ProtocolRef {
@@ -204,7 +192,8 @@ impl Engine {
                 name: protocol.name.clone(),
                 version: protocol.version.clone(),
                 registration_slug: slug,
-                registration_revision: registration.revision().to_string(),
+                profile,
+                registration_revision: deployment.revision().to_string(),
                 tii_digest: registration.tii_digest().to_string(),
             },
             tx,
@@ -219,7 +208,8 @@ impl Engine {
 impl Target {
     /// Builds the SDK client and every transaction's argument rules, or says
     /// why they cannot be built.
-    fn new(registration: Arc<Registration>, resolver: &NetworkConfig) -> Result<Target, String> {
+    fn new(deployment: Deployment, resolver: &NetworkConfig) -> Result<Target, String> {
+        let registration = Arc::clone(deployment.registration());
         let mut builder = registration
             .protocol()
             .clone()
@@ -233,7 +223,7 @@ impl Target {
             builder = builder.with_header(API_KEY_HEADER, key);
         }
         let client = builder
-            .with_profile(registration.profile())
+            .with_profile(deployment.profile())
             .build()
             .map_err(|err| format!("cannot build the SDK client: {err}"))?;
 
@@ -242,13 +232,13 @@ impl Target {
             .transactions
             .keys()
             .map(|tx| {
-                ArgumentRules::new(registration.tii(), tx, registration.profile())
+                ArgumentRules::new(registration.tii(), tx, deployment.profile())
                     .map(|rules| (tx.clone(), rules))
             })
             .collect::<Result<_, _>>()?;
 
         Ok(Target {
-            registration,
+            deployment,
             client,
             transactions,
         })

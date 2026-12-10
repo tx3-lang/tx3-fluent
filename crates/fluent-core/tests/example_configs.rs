@@ -46,6 +46,8 @@ fn self_hosted_example_loads() {
     );
     assert!(!config.site.enabled);
     assert!(config.store.is_some());
+    assert_eq!(config.selections.len(), 1);
+    assert!(!config.selections_from_store());
 }
 
 #[test]
@@ -57,6 +59,8 @@ fn hosted_example_loads() {
         ["mainnet", "preprod"]
     );
     assert!(config.site.enabled);
+    assert!(config.selections.is_empty());
+    assert!(config.selections_from_store());
     assert_eq!(config.server.listen.to_string(), "0.0.0.0:8080");
 }
 

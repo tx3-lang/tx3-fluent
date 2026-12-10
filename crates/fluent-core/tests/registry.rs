@@ -34,11 +34,11 @@ fn fixture(path: &str) -> PathBuf {
 }
 
 fn transfer_tii() -> Vec<u8> {
-    fs::read(fixture("valid/transfer_preprod/protocol.tii")).expect("read the transfer TII")
+    fs::read(fixture("valid/transfer/protocol.tii")).expect("read the transfer TII")
 }
 
 fn transfer_skill() -> Vec<u8> {
-    fs::read(fixture("valid/transfer_preprod/SKILL.md")).expect("read the transfer skill")
+    fs::read(fixture("valid/transfer/SKILL.md")).expect("read the transfer skill")
 }
 
 /// A published artifact: its manifest and the blobs it names.
@@ -154,12 +154,12 @@ fn scratch(name: &str) -> PathBuf {
 /// Writes the transfer bundle as a registry bundle in `dir/transfer`, pinned
 /// to `manifest_digest` at `url`: its manifest only, without `[skill]`.
 fn registry_bundle(dir: &Path, url: &str, manifest_digest: &str) -> PathBuf {
-    let source = fixture("valid/transfer_preprod");
+    let source = fixture("valid/transfer");
     let bundle = dir.join("transfer");
     fs::create_dir_all(&bundle).expect("create bundle directory");
     let manifest = fs::read_to_string(source.join("registration.toml"))
         .expect("read the transfer manifest")
-        .replacen("[skill]\npath = \"SKILL.md\"\n\n", "", 1)
+        .replacen("[skill]\npath = \"SKILL.md\"\n", "", 1)
         .replacen(
             "source = \"local\"",
             &format!(
@@ -209,9 +209,12 @@ async fn fetches_verifies_and_caches_the_pinned_artifact() {
 
     let loaded = load(&dir).await;
     assert!(loaded.rejected.is_empty(), "{:?}", loaded.rejected);
-    let registration = loaded.catalog.get("transfer_preprod").unwrap();
+    let registration = loaded.catalog.get("transfer").unwrap();
     assert_eq!(registration.tii_digest(), sha256_digest(&artifact.tii));
-    assert_eq!(registration.revision(), TRANSFER_REVISION);
+    assert_eq!(
+        registration.deployable_profiles()[0].revision,
+        TRANSFER_REVISION
+    );
     assert!(registration.protocol().txs().contains_key("transfer"));
     assert_eq!(registration.skill_digest(), sha256_digest(&artifact.skill));
     assert_eq!(registration.skill().name, "transfer-preprod");
@@ -427,8 +430,11 @@ async fn a_verified_cache_is_used_without_any_request() {
 
     let loaded = load(&dir).await;
     assert!(loaded.rejected.is_empty(), "{:?}", loaded.rejected);
-    let registration = loaded.catalog.get("transfer_preprod").unwrap();
-    assert_eq!(registration.revision(), TRANSFER_REVISION);
+    let registration = loaded.catalog.get("transfer").unwrap();
+    assert_eq!(
+        registration.deployable_profiles()[0].revision,
+        TRANSFER_REVISION
+    );
     assert_eq!(registration.skill_digest(), sha256_digest(&artifact.skill));
     let provenance = registration.provenance().unwrap();
     assert_eq!(provenance.source_revision.as_deref(), Some(REVISION));
@@ -512,14 +518,14 @@ async fn a_slow_registry_times_out_and_rejects_only_its_registration() {
     // A local bundle beside it, under another slug.
     let local = dir.join("local");
     fs::create_dir_all(&local).unwrap();
-    for entry in fs::read_dir(fixture("valid/transfer_preprod")).unwrap() {
+    for entry in fs::read_dir(fixture("valid/transfer")).unwrap() {
         let entry = entry.unwrap();
         fs::copy(entry.path(), local.join(entry.file_name())).unwrap();
     }
     let manifest = fs::read_to_string(local.join("registration.toml")).unwrap();
     fs::write(
         local.join("registration.toml"),
-        manifest.replacen("\"transfer_preprod\"", "\"transfer_local\"", 1),
+        manifest.replacen("\"transfer\"", "\"transfer_local\"", 1),
     )
     .unwrap();
 

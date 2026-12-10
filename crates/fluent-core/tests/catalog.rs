@@ -19,7 +19,7 @@ use fluent_core::catalog::{
     GET_SKILL_TOOL, INSPECT_ADDRESS_TOOL, ToolAnnotations, ToolDescriptor, all_tools, build_tools,
     fixed_tools, input_schema,
 };
-use fluent_core::registration::{Registration, load_dir};
+use fluent_core::registration::load_dir;
 use serde_json::{Value, json};
 use tx3_sdk::tii::spec::TiiFile;
 
@@ -39,12 +39,14 @@ fn block_on<F: Future>(future: F) -> F::Output {
         .block_on(future)
 }
 
-fn tools_for(bundle: &str) -> Vec<ToolDescriptor> {
-    let registration = block_on(Registration::load(fixture(&format!(
-        "registrations/valid/{bundle}"
-    ))))
-    .unwrap_or_else(|err| panic!("{bundle}: {err}"));
-    build_tools(&registration).unwrap_or_else(|err| panic!("{bundle}: {err}"))
+/// The tools of the deployment of fixture registration `slug` on `profile`.
+fn tools_for(slug: &str, profile: &str) -> Vec<ToolDescriptor> {
+    let loaded = block_on(load_dir(fixture("registrations/valid"))).expect("the fixtures load");
+    let deployment = loaded
+        .catalog
+        .deployment(slug, profile)
+        .unwrap_or_else(|| panic!("no deployment {slug}/{profile}"));
+    build_tools(deployment).unwrap_or_else(|err| panic!("{slug}/{profile}: {err}"))
 }
 
 fn complex_tii() -> TiiFile {
@@ -84,14 +86,14 @@ fn assert_golden(name: &str, tools: &[ToolDescriptor]) {
 
 #[test]
 fn transfer_descriptors_match_golden() {
-    assert_golden("transfer_preprod", &tools_for("transfer_preprod"));
+    assert_golden("transfer_preprod", &tools_for("transfer", "preprod"));
 }
 
 #[test]
 fn strike_descriptors_match_golden() {
     assert_golden(
         "strike_staking_mainnet",
-        &tools_for("strike_staking_mainnet"),
+        &tools_for("strike_staking", "mainnet"),
     );
 }
 
@@ -123,8 +125,8 @@ fn find_key(value: &Value, key: &str, path: &str, found: &mut Vec<String>) {
 
 #[test]
 fn no_ref_remains_anywhere() {
-    let mut tools = tools_for("transfer_preprod");
-    tools.extend(tools_for("strike_staking_mainnet"));
+    let mut tools = tools_for("transfer", "preprod");
+    tools.extend(tools_for("strike_staking", "mainnet"));
     tools.extend(fixed_tools());
     let mut documents: Vec<(String, Value)> = tools
         .iter()
@@ -135,7 +137,7 @@ fn no_ref_remains_anywhere() {
     // The fixtures do use refs, so this is not vacuous.
     let raw = fs::read_to_string(fixture("tii/complex.tii")).unwrap()
         + &fs::read_to_string(fixture(
-            "registrations/valid/strike_staking_mainnet/strike-staking.tii",
+            "registrations/valid/strike_staking/strike-staking.tii",
         ))
         .unwrap();
     assert!(raw.contains("#/components/schemas/") && raw.contains("tii#/$defs/"));
@@ -170,7 +172,7 @@ fn required(schema: &Value) -> Vec<&str> {
 #[test]
 fn bound_environment_and_parties_are_absent() {
     // preprod binds `tax` and no party.
-    let tools = tools_for("transfer_preprod");
+    let tools = tools_for("transfer", "preprod");
     let schema = &tool(&tools, "transfer_preprod_transfer").input_schema;
     assert!(!property_names(schema).contains(&"tax"));
     assert_eq!(
@@ -187,7 +189,7 @@ fn bound_environment_and_parties_are_absent() {
         "tracker_asset_name",
         "stakingscript",
     ];
-    let tools = tools_for("strike_staking_mainnet");
+    let tools = tools_for("strike_staking", "mainnet");
     assert_eq!(tools.len(), 3);
     for tool in &tools {
         let schema = &tool.input_schema;
@@ -216,7 +218,7 @@ fn bound_environment_and_parties_are_absent() {
 
 #[test]
 fn transaction_tools_follow_the_naming_rules() {
-    let tools = tools_for("strike_staking_mainnet");
+    let tools = tools_for("strike_staking", "mainnet");
     let stake = tool(&tools, "strike_staking_mainnet_stake");
     assert_eq!(stake.title, "strike-staking 0.1.0 · stake (mainnet)");
     assert_eq!(
@@ -225,9 +227,11 @@ fn transaction_tools_follow_the_naming_rules() {
          Nothing is signed or submitted. Call fluent_get_skill for this protocol before using \
          this tool."
     );
+    assert_eq!(stake.registration_slug.as_deref(), Some("strike_staking"));
+    assert_eq!(stake.profile.as_deref(), Some("mainnet"));
     assert_eq!(
-        stake.registration_slug.as_deref(),
-        Some("strike_staking_mainnet")
+        stake.deployment_id().as_deref(),
+        Some("strike_staking/mainnet")
     );
     assert_eq!(stake.tx_name.as_deref(), Some("stake"));
     assert_eq!(stake.annotations, ToolAnnotations::TRANSACTION);
@@ -327,7 +331,7 @@ fn complex_types_are_inlined() {
 }
 
 #[test]
-fn all_tools_lists_fixed_then_registration_tools() {
+fn all_tools_lists_fixed_then_deployment_tools() {
     let loaded = block_on(load_dir(fixture("registrations/valid"))).unwrap();
     assert!(loaded.rejected.is_empty());
     let names: Vec<String> = all_tools(&loaded.catalog)
@@ -343,9 +347,26 @@ fn all_tools_lists_fixed_then_registration_tools() {
             "strike_staking_mainnet_add_stake",
             "strike_staking_mainnet_stake",
             "strike_staking_mainnet_withdraw_stake",
+            "strike_staking_preprod_add_stake",
+            "strike_staking_preprod_stake",
+            "strike_staking_preprod_withdraw_stake",
+            "strike_staking_preview_add_stake",
+            "strike_staking_preview_stake",
+            "strike_staking_preview_withdraw_stake",
             "transfer_preprod_transfer",
         ]
     );
+}
+
+#[test]
+fn input_schemas_are_built_per_profile() {
+    // The mainnet profile binds the staking script; preprod binds nothing.
+    let mainnet = tools_for("strike_staking", "mainnet");
+    let preprod = tools_for("strike_staking", "preprod");
+    let mainnet = &tool(&mainnet, "strike_staking_mainnet_stake").input_schema;
+    let preprod = &tool(&preprod, "strike_staking_preprod_stake").input_schema;
+    assert!(mainnet["properties"].get("stakingscript").is_none());
+    assert!(preprod["properties"].get("stakingscript").is_some());
 }
 
 const ADDRESS: &str = "addr1z9yh4zcqs4gh78ysvh8nqp40fsnxg49nn3h6x25az9k8tms6409492020k6xml8uvwn34wrexagjh5fsk5xk96jyxk2qf3a7kj";
@@ -354,8 +375,8 @@ const UTXO_REF: &str = "486c6c010d1518b1e032d2a288483fba55cee4f054b6e97f4e7eadec
 
 /// One valid argument set per generated schema, with a required field to drop.
 fn samples() -> Vec<(String, Value, Value, &'static str)> {
-    let mut tools = tools_for("transfer_preprod");
-    tools.extend(tools_for("strike_staking_mainnet"));
+    let mut tools = tools_for("transfer", "preprod");
+    tools.extend(tools_for("strike_staking", "mainnet"));
     tools.extend(fixed_tools());
     let args = |name: &str| -> (Value, &'static str) {
         match name {
@@ -389,7 +410,7 @@ fn samples() -> Vec<(String, Value, Value, &'static str)> {
                 }),
                 "staker",
             ),
-            GET_SKILL_TOOL => (json!({ "protocol": "strike_staking_mainnet" }), "protocol"),
+            GET_SKILL_TOOL => (json!({ "protocol": "strike_staking" }), "protocol"),
             INSPECT_ADDRESS_TOOL => (json!({ "address": ADDRESS }), "address"),
             other => panic!("no sample for {other}"),
         }

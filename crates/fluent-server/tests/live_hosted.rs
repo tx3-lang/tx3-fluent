@@ -1,7 +1,7 @@
 //! Prepares a transfer in hosted mode against a live preprod TRP endpoint:
 //! the hosted bundles in `deploy/hosted/registrations/`, fetched from their
 //! pinned registry artifacts, served over HTTP in `oidc` mode with a
-//! `[store]`, for a test user who selected `transfer_preprod`. The prepared
+//! `[store]`, for a test user who selected `transfer/preprod`. The prepared
 //! CBOR is then checked independently with `xtask::verify`.
 //!
 //! Skips green unless `FLUENT_TRP_URL_PREPROD` is set. When it is, the test
@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 use common::*;
 use fluent_core::Engine;
-use fluent_core::registration::{Network, load_dir};
+use fluent_core::registration::{Network, load};
 use fluent_server::mcp::FluentHandler;
 use fluent_server::store::{Select, Store, UserScopes};
 use serde_json::json;
@@ -95,9 +95,7 @@ async fn prepares_a_hosted_transfer_for_a_selected_user() {
     let config = load_config(&text, &key);
 
     // The way `fluent serve --http` builds a hosted server.
-    let registrations = load_dir(&config.registrations.dir)
-        .await
-        .expect("load the hosted bundles");
+    let registrations = load(&config).await.expect("load the hosted bundles");
     assert!(
         registrations.rejected.is_empty(),
         "rejected: {:?}",
@@ -111,14 +109,15 @@ async fn prepares_a_hosted_transfer_for_a_selected_user() {
     let engine = Arc::new(Engine::new(&config, &catalog));
     let store = Store::open(&store_path).await.expect("open the store");
     let revision = catalog
-        .get("transfer_preprod")
-        .expect("the hosted transfer")
+        .deployment("transfer", "preprod")
+        .expect("the hosted transfer on preprod")
         .revision()
         .to_string();
     store
         .set_selection(
             TEST_USER,
-            "transfer_preprod",
+            "transfer",
+            "preprod",
             Select::On {
                 revision: &revision,
             },
@@ -148,10 +147,8 @@ async fn prepares_a_hosted_transfer_for_a_selected_user() {
     assert_eq!(prepared["status"], "prepared_unsigned", "{prepared}");
     assert_eq!(prepared["network"], "preprod");
     assert_eq!(prepared["protocol"]["scope"], "open-tx3");
-    assert_eq!(
-        prepared["protocol"]["registration_slug"],
-        "transfer_preprod"
-    );
+    assert_eq!(prepared["protocol"]["registration_slug"], "transfer");
+    assert_eq!(prepared["protocol"]["profile"], "preprod");
 
     let cbor = prepared["unsigned_tx_cbor_hex"].as_str().expect("the CBOR");
     let expected = Expectations {

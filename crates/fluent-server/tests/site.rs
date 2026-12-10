@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::*;
-use fluent_core::registration::load_dir;
+use fluent_core::registration::load;
 use fluent_core::{Catalog, Engine};
 use fluent_server::mcp::FluentHandler;
 use fluent_server::site::session::{Cookies, SESSION_COOKIE, Session};
@@ -21,8 +21,14 @@ use serde_json::json;
 use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-const STRIKE: &str = "strike_staking_mainnet";
-const TRANSFER: &str = "transfer_preprod";
+/// Deployment ids, which are also their toggle paths under `/protocols/`.
+const STRIKE: &str = "strike_staking/mainnet";
+const TRANSFER: &str = "transfer/preprod";
+
+/// The slug and profile of deployment `id`.
+fn parts(id: &str) -> (&str, &str) {
+    id.split_once('/').expect("a deployment id")
+}
 const SESSION_SECRET: &str = "a session secret of at least thirty-two bytes";
 const CLIENT_ID: &str = "fluent-site";
 const CLIENT_SECRET: &str = "client-secret";
@@ -69,6 +75,7 @@ impl Hosted {
             "[server]\nlisten = \"127.0.0.1:0\"\npublic_url = \"{PUBLIC_URL}\"\n\n\
              [registrations]\ndir = {}\n\n\
              [networks.preprod]\ntrp_url = \"http://127.0.0.1:9\"\n\n\
+             [networks.mainnet]\ntrp_url = \"http://127.0.0.1:9\"\n\n\
              [store]\nsqlite_path = {}\n\n\
              [auth]\nmode = \"oidc\"\nissuer = \"{}/\"\njwks_url = \"{}/jwks.json\"\n\
              audience = \"{AUDIENCE}\"\n\n\
@@ -89,9 +96,7 @@ impl Hosted {
                 ("FLUENT_OIDC_CLIENT_SECRET", CLIENT_SECRET),
             ],
         );
-        let registrations = load_dir(&config.registrations.dir)
-            .await
-            .expect("load registrations");
+        let registrations = load(&config).await.expect("load registrations");
         assert!(registrations.rejected.is_empty());
         let catalog = Arc::new(registrations.catalog);
         let engine = Arc::new(Engine::new(&config, &catalog));
@@ -149,23 +154,34 @@ impl Hosted {
         request.send().await.expect("POST")
     }
 
-    /// The revision `sub` selected `slug` at, if they did.
-    async fn selected(&self, sub: &str, slug: &str) -> Option<String> {
+    /// The revision `sub` selected deployment `id` at, if they did.
+    async fn selected(&self, sub: &str, id: &str) -> Option<String> {
         self.store
             .list_selections(sub)
             .await
             .expect("selections")
             .into_iter()
-            .find(|s| s.slug == slug)
+            .find(|s| s.deployment_id() == id)
             .map(|s| s.revision)
     }
 
-    fn revision(&self, slug: &str) -> String {
+    /// The current revision of deployment `id`.
+    fn revision(&self, id: &str) -> String {
+        let (slug, profile) = parts(id);
         self.catalog
-            .get(slug)
-            .expect("registration")
+            .deployment(slug, profile)
+            .expect("an eligible deployment")
             .revision()
             .to_string()
+    }
+
+    /// Records that `sub` selected deployment `id` at `revision`.
+    async fn select_at(&self, sub: &str, id: &str, revision: &str) {
+        let (slug, profile) = parts(id);
+        self.store
+            .set_selection(sub, slug, profile, Select::On { revision })
+            .await
+            .expect("select");
     }
 }
 
@@ -216,7 +232,7 @@ async fn site_routes_are_absent_when_the_site_is_disabled() {
         let response = hosted.get(path, Some(&cookie)).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "GET {path}");
     }
-    for path in ["/auth/logout", "/protocols/transfer_preprod"] {
+    for path in ["/auth/logout", "/protocols/transfer/preprod"] {
         let response = hosted
             .post(path, Some(&cookie), &[("csrf", CSRF), ("enabled", "on")])
             .await;
@@ -290,14 +306,10 @@ async fn signed_out_requests_redirect_to_the_landing_page() {
 }
 
 #[tokio::test]
-async fn the_protocols_page_lists_every_registration_with_its_status() {
+async fn the_protocols_page_lists_every_deployment_with_its_status() {
     let hosted = Hosted::start(true).await;
     // Selected at an earlier revision: update required.
-    hosted
-        .store
-        .set_selection("alice", STRIKE, Select::On { revision: "old" })
-        .await
-        .unwrap();
+    hosted.select_at("alice", STRIKE, "old").await;
 
     let response = hosted
         .get("/protocols", Some(&hosted.session_cookie("alice")))
@@ -309,22 +321,38 @@ async fn the_protocols_page_lists_every_registration_with_its_status() {
         body.contains("Signed in as <strong>alice@example.com</strong>"),
         "{body}"
     );
-    for (slug, network) in [(STRIKE, "mainnet"), (TRANSFER, "preprod")] {
-        let registration = hosted.catalog.get(slug).unwrap();
+    // One row per eligible deployment: the strike fixture on both served
+    // networks, the transfer fixture on preprod only.
+    for (id, network) in [
+        (STRIKE, "mainnet"),
+        ("strike_staking/preprod", "preprod"),
+        (TRANSFER, "preprod"),
+    ] {
+        let registration = hosted.catalog.get(parts(id).0).unwrap();
         let protocol = &registration.manifest().protocol;
         assert!(
             body.contains(&format!("{}/{}", protocol.scope, protocol.name)),
-            "{slug}"
+            "{id}"
         );
-        assert!(body.contains(&protocol.version), "{slug}");
-        assert!(body.contains(registration.revision()), "{slug}");
+        assert!(body.contains(&protocol.version), "{id}");
+        assert!(body.contains(&hosted.revision(id)), "{id}");
         assert!(
-            body.contains(&format!("action=\"/protocols/{slug}\"")),
-            "{slug}"
+            body.contains(&format!("action=\"/protocols/{id}\"")),
+            "{id}"
         );
         assert!(
             body.contains(&format!("network-{network}\">{network}</span>")),
-            "{slug}"
+            "{id}"
+        );
+    }
+    for ineligible in [
+        "strike_staking/preview",
+        "strike_staking/local",
+        "transfer/local",
+    ] {
+        assert!(
+            !body.contains(&format!("action=\"/protocols/{ineligible}\"")),
+            "{ineligible}"
         );
     }
     assert!(body.contains(">update required</span>"), "{body}");
@@ -391,11 +419,7 @@ async fn toggling_selects_at_the_current_revision_and_shows_on_the_next_list() {
 #[tokio::test]
 async fn updating_a_stale_selection_records_the_current_revision() {
     let hosted = Hosted::start(true).await;
-    hosted
-        .store
-        .set_selection("alice", STRIKE, Select::On { revision: "old" })
-        .await
-        .unwrap();
+    hosted.select_at("alice", STRIKE, "old").await;
     let response = hosted
         .post(
             &format!("/protocols/{STRIKE}"),
@@ -436,9 +460,23 @@ async fn forms_without_the_sessions_csrf_token_are_refused() {
 async fn unknown_protocols_and_values_are_rejected() {
     let hosted = Hosted::start(true).await;
     let cookie = hosted.session_cookie("alice");
+    // An unknown registration, and profiles that are not eligible
+    // deployments: `local` is no deployment profile, preview is not served.
+    for path in [
+        "/protocols/no_such_protocol/preprod",
+        "/protocols/transfer/local",
+        "/protocols/transfer/mainnet",
+        "/protocols/strike_staking/preview",
+    ] {
+        let response = hosted
+            .post(path, Some(&cookie), &[("enabled", "on"), ("csrf", CSRF)])
+            .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+    }
+    // The old one-segment route is gone.
     let response = hosted
         .post(
-            "/protocols/no_such_protocol",
+            "/protocols/transfer",
             Some(&cookie),
             &[("enabled", "on"), ("csrf", CSRF)],
         )
@@ -466,16 +504,8 @@ async fn unknown_protocols_and_values_are_rejected() {
 async fn the_connect_page_gives_the_server_url_and_chatgpt_steps() {
     let hosted = Hosted::start(true).await;
     hosted
-        .store
-        .set_selection(
-            "alice",
-            TRANSFER,
-            Select::On {
-                revision: &hosted.revision(TRANSFER),
-            },
-        )
-        .await
-        .unwrap();
+        .select_at("alice", TRANSFER, &hosted.revision(TRANSFER))
+        .await;
     let response = hosted
         .get("/connect", Some(&hosted.session_cookie("alice")))
         .await;

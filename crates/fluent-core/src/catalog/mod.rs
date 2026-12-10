@@ -1,23 +1,25 @@
-//! The tool catalog: one MCP tool descriptor per transaction of every loaded
-//! registration, plus the fixed tools every server offers.
+//! The tool catalog: one MCP tool descriptor per transaction of every eligible
+//! deployment, plus the fixed tools every server offers.
 //!
-//! [`build_tools`] turns a [`Registration`] into [`ToolDescriptor`]s, one per
+//! [`build_tools`] turns a [`Deployment`] into [`ToolDescriptor`]s, one per
 //! TII transaction, in transaction name order:
 //!
-//! - **name** `{slug}_{tx}`, where `tx` is the transaction name lowercased
-//!   with every character outside `[a-z0-9_]` replaced by `_`; at most
-//!   [`MAX_TOOL_NAME_LEN`] characters;
+//! - **name** `{slug}_{profile}_{tx}`, where `tx` is the transaction name
+//!   lowercased with every character outside `[a-z0-9_]` replaced by `_`; at
+//!   most [`MAX_TOOL_NAME_LEN`] characters;
 //! - **title** `{protocol name} {version} · {tx} ({network})`, with the
 //!   transaction name as the TII writes it;
 //! - **description** the TII transaction description, when there is one,
 //!   then a fixed trailer saying the transaction is prepared unsigned;
-//! - **input schema** see [`input_schema`];
+//! - **input schema** see [`input_schema`], built for the deployment's
+//!   profile, whose bound values differ from the others';
 //! - **output schema** the [`PreparedTransaction`] schema;
 //! - **annotations** read-only, not destructive, not idempotent, open world.
 //!
 //! [`fixed_tools`] describes `fluent_get_skill` and `fluent_inspect_address`;
 //! [`skill_result`] builds what `fluent_get_skill` returns, the skill body
-//! with a generated deployment section (see [`deployment_section`]).
+//! with a generated section on the visible deployments (see
+//! [`deployments_section`]).
 //! [`all_tools`] returns both for a whole [`Catalog`] and rejects duplicate
 //! names, which would make a tool unreachable.
 
@@ -33,7 +35,7 @@ use tx3_sdk::tii::spec::TiiFile;
 
 use crate::envelope::PreparedTransaction;
 use crate::error::FluentError;
-use crate::registration::{Catalog, Network, Registration, SkillDependency};
+use crate::registration::{Catalog, Deployment, Network, Registration, SkillDependency};
 
 /// The longest tool name a descriptor may have.
 pub const MAX_TOOL_NAME_LEN: usize = 64;
@@ -70,6 +72,9 @@ pub struct ToolDescriptor {
     /// fixed tool.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub registration_slug: Option<String>,
+    /// The TII profile of the tool's deployment; `None` for a fixed tool.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     /// The TII transaction the tool prepares, as the TII names it; `None` for
     /// a fixed tool.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -90,6 +95,16 @@ pub struct ToolAnnotations {
     pub idempotent_hint: bool,
     /// The tool interacts with an open world of external entities.
     pub open_world_hint: bool,
+}
+
+impl ToolDescriptor {
+    /// The id of the deployment the tool belongs to, `{slug}/{profile}`;
+    /// `None` for a fixed tool.
+    pub fn deployment_id(&self) -> Option<String> {
+        let slug = self.registration_slug.as_deref()?;
+        let profile = self.profile.as_deref()?;
+        Some(crate::registration::deployment_id(slug, profile))
+    }
 }
 
 impl ToolAnnotations {
@@ -123,15 +138,15 @@ pub struct SkillResult {
     pub skill_revision: u32,
     /// What the assistant must obtain outside Fluent, and for which transactions.
     pub dependencies: Vec<SkillDependency>,
-    /// How this server deploys the protocol.
-    pub deployment: SkillDeployment,
-    /// The skill's Markdown body, with the generated deployment section after
-    /// its title.
+    /// The caller's deployments of the protocol, in profile order.
+    pub deployments: Vec<SkillDeployment>,
+    /// The skill's Markdown body, with the generated deployments section
+    /// after its title.
     pub markdown: String,
 }
 
-/// How a server deploys the protocol a [`SkillResult`] explains: what the
-/// skill itself never names.
+/// One deployment of the protocol a [`SkillResult`] explains: what the skill
+/// itself never names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SkillDeployment {
@@ -139,6 +154,8 @@ pub struct SkillDeployment {
     pub profile: String,
     /// The network the deployment serves.
     pub network: Network,
+    /// The deployment's revision.
+    pub revision: String,
     /// The tool preparing each transaction, in transaction name order.
     pub tools: Vec<DeploymentTool>,
     /// The parties and environment fields the profile binds, which the user
@@ -168,18 +185,41 @@ pub struct SkillProtocol {
     pub version: String,
     /// The slug of the registration.
     pub registration_slug: String,
-    /// The registration revision.
-    pub registration_revision: String,
-    /// The network the registration serves.
-    pub network: Network,
 }
 
-/// What `fluent_get_skill` returns for `registration`.
+/// What `fluent_get_skill` returns for `registration`, explaining
+/// `deployments`: the caller's deployments of it, in profile order.
 ///
 /// Fails like [`build_tools`] when a tool name cannot be built; a loaded
 /// catalog has already passed that check.
-pub fn skill_result(registration: &Registration) -> Result<SkillResult, FluentError> {
-    let tools = build_tools(registration)?
+pub fn skill_result(
+    registration: &Registration,
+    deployments: &[&Deployment],
+) -> Result<SkillResult, FluentError> {
+    let deployments = deployments
+        .iter()
+        .map(|deployment| skill_deployment(deployment))
+        .collect::<Result<Vec<_>, _>>()?;
+    let skill = registration.skill();
+    let section = deployments_section(&registration.protocol_id(), &deployments);
+    let protocol = &registration.manifest().protocol;
+    Ok(SkillResult {
+        protocol: SkillProtocol {
+            scope: protocol.scope.clone(),
+            name: protocol.name.clone(),
+            version: protocol.version.clone(),
+            registration_slug: registration.slug().to_string(),
+        },
+        skill_revision: skill.revision,
+        dependencies: skill.dependencies.clone(),
+        markdown: insert_section(&skill.body, &section),
+        deployments,
+    })
+}
+
+/// How `deployment` serves its registration's protocol.
+fn skill_deployment(deployment: &Deployment) -> Result<SkillDeployment, FluentError> {
+    let tools = build_tools(deployment)?
         .into_iter()
         .filter_map(|tool| {
             Some(DeploymentTool {
@@ -188,41 +228,51 @@ pub fn skill_result(registration: &Registration) -> Result<SkillResult, FluentEr
             })
         })
         .collect();
-    let profile = registration.profile();
     let mut bound: BTreeSet<String> = BTreeSet::new();
-    if let Some(values) = registration.tii().profiles.get(profile) {
+    if let Some(values) = deployment
+        .registration()
+        .tii()
+        .profiles
+        .get(deployment.profile())
+    {
         bound.extend(values.parties.keys().cloned());
         if let Some(environment) = values.environment.as_object() {
             bound.extend(environment.keys().cloned());
         }
     }
-    let deployment = SkillDeployment {
-        profile: profile.to_string(),
-        network: registration.network(),
+    Ok(SkillDeployment {
+        profile: deployment.profile().to_string(),
+        network: deployment.network(),
+        revision: deployment.revision().to_string(),
         tools,
         bound: bound.into_iter().collect(),
-    };
-    let skill = registration.skill();
-    let section = deployment_section(&registration.protocol_id(), &deployment);
-    Ok(SkillResult {
-        protocol: SkillProtocol {
-            scope: registration.manifest().protocol.scope.clone(),
-            name: registration.manifest().protocol.name.clone(),
-            version: registration.manifest().protocol.version.clone(),
-            registration_slug: registration.slug().to_string(),
-            registration_revision: registration.revision().to_string(),
-            network: registration.network(),
-        },
-        skill_revision: skill.revision,
-        dependencies: skill.dependencies.clone(),
-        markdown: insert_section(&skill.body, &section),
-        deployment,
     })
 }
 
-/// The generated `## Deployment` section for `protocol` (`scope/name:version`)
-/// under `deployment`, ending with a newline.
-pub fn deployment_section(protocol: &str, deployment: &SkillDeployment) -> String {
+/// The generated `## Deployments` section for `protocol`
+/// (`scope/name:version`): one `### {network}` subsection per deployment,
+/// ending with a newline.
+pub fn deployments_section(protocol: &str, deployments: &[SkillDeployment]) -> String {
+    let networks = deployments
+        .iter()
+        .map(|deployment| deployment.network.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut section = format!(
+        "## Deployments\n\
+         \n\
+         Tx3 Fluent serves this protocol, {protocol}, on: {networks}. Every tool prepares an \
+         UNSIGNED transaction. Nothing is signed or submitted.\n"
+    );
+    for deployment in deployments {
+        section.push('\n');
+        section.push_str(&deployment_subsection(deployment));
+    }
+    section
+}
+
+/// The `### {network}` subsection of one deployment.
+fn deployment_subsection(deployment: &SkillDeployment) -> String {
     let network = deployment.network;
     let tools = deployment
         .tools
@@ -236,16 +286,14 @@ pub fn deployment_section(protocol: &str, deployment: &SkillDeployment) -> Strin
         deployment.bound.join(", ")
     };
     format!(
-        "## Deployment\n\
+        "### {network}\n\
          \n\
-         Tx3 Fluent serves this protocol, {protocol}, on {network} (profile `{profile}`).\n\
-         \n\
+         - Profile: `{profile}`.\n\
          - Tools: {tools}.\n\
          - Set by the deployment, never ask the user for: {bound}.\n\
          - Addresses: {addresses}\n\
          - Run `{INSPECT_ADDRESS_TOOL}` on every address before using it, and check its network \
-         against {network}.\n\
-         - Every tool prepares an UNSIGNED transaction. Nothing is signed or submitted.\n",
+         against {network}.\n",
         profile = deployment.profile,
         addresses = address_line(network),
     )
@@ -291,21 +339,22 @@ fn insert_section(body: &str, section: &str) -> String {
     }
 }
 
-/// One tool per transaction of `registration`, in transaction name order.
+/// One tool per transaction of `deployment`, in transaction name order.
 ///
 /// Fails with [`FluentError::RegistrationUnavailable`] when a tool name would
 /// be empty, longer than [`MAX_TOOL_NAME_LEN`] or shared by two transactions,
 /// or when a transaction's input schema cannot be built (see
 /// [`input_schema`]).
-pub fn build_tools(registration: &Registration) -> Result<Vec<ToolDescriptor>, FluentError> {
+pub fn build_tools(deployment: &Deployment) -> Result<Vec<ToolDescriptor>, FluentError> {
+    let registration = deployment.registration();
     transaction_tools(
         registration.slug(),
         registration.tii(),
-        registration.profile(),
-        registration.network(),
+        deployment.profile(),
+        deployment.network(),
     )
     .map_err(|reason| FluentError::RegistrationUnavailable {
-        registration: registration.bundle().display().to_string(),
+        registration: format!("{} ({})", deployment.id(), registration.bundle().display()),
         reason,
     })
 }
@@ -327,7 +376,7 @@ fn transaction_tools(
     let mut claimed: BTreeMap<String, &str> = BTreeMap::new();
     let mut tools = Vec::with_capacity(transactions.len());
     for (tx_name, transaction) in transactions {
-        let name = tool_name(slug, tx_name)?;
+        let name = tool_name(slug, profile, tx_name)?;
         if let Some(other) = claimed.insert(name.clone(), tx_name) {
             return Err(format!(
                 "transactions `{other}` and `{tx_name}` both map to tool name `{name}`"
@@ -357,18 +406,19 @@ fn transaction_tools(
             output_schema: output_schema.clone(),
             annotations: ToolAnnotations::TRANSACTION,
             registration_slug: Some(slug.to_string()),
+            profile: Some(profile.to_string()),
             tx_name: Some(tx_name.clone()),
         });
     }
     Ok(tools)
 }
 
-/// The tool name for transaction `tx` of registration `slug`: `{slug}_{tx}`,
-/// with `tx` lowercased and every character outside `[a-z0-9_]` replaced by
-/// `_`.
+/// The tool name for transaction `tx` of registration `slug` on `profile`:
+/// `{slug}_{profile}_{tx}`, with `tx` lowercased and every character outside
+/// `[a-z0-9_]` replaced by `_`.
 ///
 /// Fails when `tx` is empty or the name is longer than [`MAX_TOOL_NAME_LEN`].
-pub fn tool_name(slug: &str, tx: &str) -> Result<String, String> {
+pub fn tool_name(slug: &str, profile: &str, tx: &str) -> Result<String, String> {
     if tx.is_empty() {
         return Err("a transaction has an empty name".to_string());
     }
@@ -383,7 +433,7 @@ pub fn tool_name(slug: &str, tx: &str) -> Result<String, String> {
             }
         })
         .collect();
-    let name = format!("{slug}_{tx}");
+    let name = format!("{slug}_{profile}_{tx}");
     let len = name.chars().count();
     if len > MAX_TOOL_NAME_LEN {
         return Err(format!(
@@ -577,7 +627,7 @@ pub fn fixed_tools() -> Vec<ToolDescriptor> {
                     "protocol": {
                         "type": "string",
                         "description": "A registration slug, such as \
-                            strike_staking_mainnet, or a protocol as scope/name, such as \
+                            strike_staking, or a protocol as scope/name, such as \
                             strike-finance/strike-staking."
                     }
                 },
@@ -587,6 +637,7 @@ pub fn fixed_tools() -> Vec<ToolDescriptor> {
             output_schema: schema_of::<SkillResult>(),
             annotations: ToolAnnotations::FIXED,
             registration_slug: None,
+            profile: None,
             tx_name: None,
         },
         ToolDescriptor {
@@ -611,20 +662,21 @@ pub fn fixed_tools() -> Vec<ToolDescriptor> {
             output_schema: json!({ "type": "object", "title": ADDRESS_REPORT_SCHEMA }),
             annotations: ToolAnnotations::FIXED,
             registration_slug: None,
+            profile: None,
             tx_name: None,
         },
     ]
 }
 
 /// Every tool a server with `catalog` offers: the [`fixed_tools`], then each
-/// registration's [`build_tools`], in slug order.
+/// eligible deployment's [`build_tools`], in slug then profile order.
 ///
-/// Fails on the first registration whose tools cannot be built, and when two
+/// Fails on the first deployment whose tools cannot be built, and when two
 /// tools share a name.
 pub fn all_tools(catalog: &Catalog) -> Result<Vec<ToolDescriptor>, FluentError> {
     let mut tools = fixed_tools();
-    for registration in catalog.iter() {
-        tools.extend(build_tools(registration)?);
+    for deployment in catalog.deployments() {
+        tools.extend(build_tools(deployment)?);
     }
     check_unique(&tools)?;
     Ok(tools)
@@ -632,15 +684,15 @@ pub fn all_tools(catalog: &Catalog) -> Result<Vec<ToolDescriptor>, FluentError> 
 
 /// Fails when two tools share a name, naming whatever claimed it.
 fn check_unique(tools: &[ToolDescriptor]) -> Result<(), FluentError> {
-    let owner = |tool: &ToolDescriptor| match &tool.registration_slug {
-        Some(slug) => format!("registration `{slug}`"),
+    let owner = |tool: &ToolDescriptor| match tool.deployment_id() {
+        Some(id) => format!("deployment `{id}`"),
         None => "a fixed tool".to_string(),
     };
     let mut seen: BTreeMap<&str, &ToolDescriptor> = BTreeMap::new();
     for tool in tools {
         if let Some(other) = seen.insert(&tool.name, tool) {
             return Err(FluentError::RegistrationUnavailable {
-                registration: tool.registration_slug.clone().unwrap_or_default(),
+                registration: tool.deployment_id().unwrap_or_default(),
                 reason: format!(
                     "tool name `{}` is claimed by both {} and {}",
                     tool.name,
@@ -693,7 +745,7 @@ mod tests {
         let tools = transaction_tools("acme_swap", &file, "preprod", Network::Preprod).unwrap();
 
         let names: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
-        assert_eq!(names, ["acme_swap_quote", "acme_swap_swap"]);
+        assert_eq!(names, ["acme_swap_preprod_quote", "acme_swap_preprod_swap"]);
         assert_eq!(tools[0].title, "swap 1.0.0 · Quote (preprod)");
         assert_eq!(tools[0].tx_name.as_deref(), Some("Quote"));
 
@@ -713,10 +765,11 @@ mod tests {
         let err = transaction_tools("acme_swap", &file, "preprod", Network::Preprod).unwrap_err();
         assert_eq!(
             err,
-            "transactions `add-stake` and `add_stake` both map to tool name `acme_swap_add_stake`"
+            "transactions `add-stake` and `add_stake` both map to tool name \
+             `acme_swap_preprod_add_stake`"
         );
 
-        let file = minimal_tii(json!({ "t".repeat(30): tx(json!({})) }));
+        let file = minimal_tii(json!({ "t".repeat(22): tx(json!({})) }));
         let err =
             transaction_tools(&"s".repeat(40), &file, "preprod", Network::Preprod).unwrap_err();
         assert!(err.contains("more than 64"), "{err}");
@@ -724,18 +777,27 @@ mod tests {
 
     #[test]
     fn tool_names_are_sanitized_and_bounded() {
-        assert_eq!(tool_name("acme_swap", "swap").unwrap(), "acme_swap_swap");
         assert_eq!(
-            tool_name("acme_swap", "Add-Liquidity.v2").unwrap(),
-            "acme_swap_add_liquidity_v2"
+            tool_name("acme_swap", "preprod", "swap").unwrap(),
+            "acme_swap_preprod_swap"
         );
-        assert_eq!(tool_name("abc", "Añadir").unwrap(), "abc_a_adir");
+        assert_eq!(
+            tool_name("acme_swap", "mainnet", "Add-Liquidity.v2").unwrap(),
+            "acme_swap_mainnet_add_liquidity_v2"
+        );
+        assert_eq!(
+            tool_name("abc", "preview", "Añadir").unwrap(),
+            "abc_preview_a_adir"
+        );
 
         let slug = "a".repeat(41);
-        assert_eq!(tool_name(&slug, &"t".repeat(22)).unwrap().len(), 64);
-        let err = tool_name(&slug, &"t".repeat(23)).unwrap_err();
+        assert_eq!(
+            tool_name(&slug, "preprod", &"t".repeat(14)).unwrap().len(),
+            64
+        );
+        let err = tool_name(&slug, "preprod", &"t".repeat(15)).unwrap_err();
         assert!(err.contains("65 characters"), "{err}");
-        assert!(tool_name("abc", "").is_err());
+        assert!(tool_name("abc", "preprod", "").is_err());
     }
 
     #[test]
@@ -825,23 +887,25 @@ mod tests {
             output_schema: json!({}),
             annotations: ToolAnnotations::FIXED,
             registration_slug: slug.map(str::to_string),
+            profile: slug.map(|_| "preprod".to_string()),
             tx_name: None,
         }
     }
 
     #[test]
     fn duplicate_tool_names_across_registrations_are_errors() {
-        // Slugs are unique, but `abc` + `def_x` and `abc_def` + `x` still meet.
+        // Slugs are unique, but `abc` + `preprod_x` and `abc_preprod` + `x`
+        // still meet.
         let tools = [
-            descriptor("abc_def_x", Some("abc")),
-            descriptor("abc_def_x", Some("abc_def")),
+            descriptor("abc_preprod_preprod_x", Some("abc")),
+            descriptor("abc_preprod_preprod_x", Some("abc_preprod")),
         ];
         let err = check_unique(&tools).unwrap_err();
         assert_eq!(err.code(), crate::ErrorCode::RegistrationUnavailable);
         assert!(
             err.to_string().contains(
-                "tool name `abc_def_x` is claimed by both registration `abc` and registration \
-                 `abc_def`"
+                "tool name `abc_preprod_preprod_x` is claimed by both deployment `abc/preprod` \
+                 and deployment `abc_preprod/preprod`"
             ),
             "{err}"
         );
@@ -888,35 +952,60 @@ mod tests {
     }
 
     #[test]
-    fn the_section_names_tools_bound_values_and_the_network() {
-        let deployment = SkillDeployment {
+    fn the_section_has_one_subsection_per_deployment() {
+        let mainnet = SkillDeployment {
             profile: "mainnet".to_string(),
             network: Network::Mainnet,
+            revision: "aaaaaaaaaaaa".to_string(),
             tools: vec![
                 DeploymentTool {
                     tx: "Quote".to_string(),
-                    tool: "acme_swap_quote".to_string(),
+                    tool: "acme_swap_mainnet_quote".to_string(),
                 },
                 DeploymentTool {
                     tx: "swap".to_string(),
-                    tool: "acme_swap_swap".to_string(),
+                    tool: "acme_swap_mainnet_swap".to_string(),
                 },
             ],
             bound: vec!["Pool".to_string(), "fee_bps".to_string()],
         };
+        let preprod = SkillDeployment {
+            profile: "preprod".to_string(),
+            network: Network::Preprod,
+            revision: "bbbbbbbbbbbb".to_string(),
+            tools: vec![DeploymentTool {
+                tx: "swap".to_string(),
+                tool: "acme_swap_preprod_swap".to_string(),
+            }],
+            bound: Vec::new(),
+        };
         assert_eq!(
-            deployment_section("acme/swap:1.0.0", &deployment),
-            "## Deployment\n\
+            deployments_section("acme/swap:1.0.0", &[mainnet, preprod]),
+            "## Deployments\n\
              \n\
-             Tx3 Fluent serves this protocol, acme/swap:1.0.0, on mainnet (profile `mainnet`).\n\
+             Tx3 Fluent serves this protocol, acme/swap:1.0.0, on: mainnet, preprod. Every tool \
+             prepares an UNSIGNED transaction. Nothing is signed or submitted.\n\
              \n\
-             - Tools: `Quote` is `acme_swap_quote`; `swap` is `acme_swap_swap`.\n\
+             ### mainnet\n\
+             \n\
+             - Profile: `mainnet`.\n\
+             - Tools: `Quote` is `acme_swap_mainnet_quote`; `swap` is `acme_swap_mainnet_swap`.\n\
              - Set by the deployment, never ask the user for: Pool, fee_bps.\n\
              - Addresses: Mainnet addresses start with `addr1`, stake addresses with `stake1`. \
              Amounts are real ADA.\n\
              - Run `fluent_inspect_address` on every address before using it, and check its \
              network against mainnet.\n\
-             - Every tool prepares an UNSIGNED transaction. Nothing is signed or submitted.\n"
+             \n\
+             ### preprod\n\
+             \n\
+             - Profile: `preprod`.\n\
+             - Tools: `swap` is `acme_swap_preprod_swap`.\n\
+             - Set by the deployment, never ask the user for: nothing.\n\
+             - Addresses: Preprod addresses start with `addr_test1`, stake addresses with \
+             `stake_test1`, and look the same as preview addresses: confirm the network with the \
+             user. Preprod ADA has no monetary value; the Cardano testnet faucet gives test ADA.\n\
+             - Run `fluent_inspect_address` on every address before using it, and check its \
+             network against preprod.\n"
         );
         assert_eq!(
             address_line(Network::Preview),

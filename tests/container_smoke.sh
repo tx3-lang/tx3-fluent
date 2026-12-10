@@ -58,6 +58,14 @@ trp_url = "http://127.0.0.1:1"
 [auth]
 mode = "token"
 token_env = "FLUENT_API_TOKEN"
+
+[[selections]]
+registration = "strike_staking"
+profile = "mainnet"
+
+[[selections]]
+registration = "transfer"
+profile = "preprod"
 TOML
 chmod -R a+rX "$DATA"
 

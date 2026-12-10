@@ -14,12 +14,24 @@
 //! a [`FluentError`] whose message names the bundle and the rule. Registrations
 //! are loaded once; changing a bundle takes effect on restart.
 //!
+//! # Registrations and deployments
+//!
+//! A registration only makes one protocol version available. A
+//! [`Deployment`] is a pair of a registration and one of its TII profiles,
+//! identified as `{slug}/{profile}`. A registration's eligible deployments are
+//! its TII profiles named `mainnet`, `preprod` or `preview` (the network is
+//! the profile name) whose network the server has a `[networks.<name>]`
+//! table for; [`load`] applies the configuration's networks, [`load_dir`]
+//! assumes every network is served. Every other profile is [`Ineligible`]. A
+//! registration without an eligible deployment still loads.
+//!
 //! # Digests and revision
 //!
 //! `tii_digest` and `skill_digest` are `sha256:<hex>` over the exact bytes,
-//! whether they come from a layer or from a file. The revision is the first 12 hex digits of the SHA-256 of the UTF-8
-//! string `{tii_digest}{skill_digest}{profile}{network}`, with the digests in
-//! their `sha256:<hex>` form; see [`revision`].
+//! whether they come from a layer or from a file. Each deployment has its own
+//! revision: the first 12 hex digits of the SHA-256 of the UTF-8 string
+//! `{tii_digest}{skill_digest}{profile}{network}`, with the digests in their
+//! `sha256:<hex>` form; see [`revision`].
 
 mod manifest;
 mod skill;
@@ -33,18 +45,19 @@ use sha2::{Digest, Sha256};
 use tx3_sdk::tii::Protocol;
 use tx3_sdk::tii::spec::TiiFile;
 
+use crate::config::Config;
 use crate::error::FluentError;
 use crate::registry::{CACHE_DIR, OciFetcher, Provenance};
 
 pub use manifest::{
-    DEFAULT_SKILL_PATH, DEFAULT_TII_PATH, Deployment, MANIFEST_FILE, Manifest, ManifestArtifact,
-    ManifestProtocol, ManifestSkill, Network, ProtocolSource, RegistrySource, is_sha256_digest,
-    is_slug,
+    DEFAULT_SKILL_PATH, DEFAULT_TII_PATH, LEGACY_DEPLOYMENT, MANIFEST_FILE, Manifest,
+    ManifestArtifact, ManifestProtocol, ManifestSkill, Network, ProtocolSource, RegistrySource,
+    is_sha256_digest, is_slug,
 };
 pub use skill::{REMOVED_KEYS, SkillDependency, SkillDocument};
 
-/// A validated registration: a protocol's TII and consumption skill bound to
-/// one deployment profile. Immutable once loaded.
+/// A validated registration: one protocol version's TII and consumption
+/// skill, available to be deployed on its profiles. Immutable once loaded.
 #[derive(Debug, Clone)]
 pub struct Registration {
     bundle: PathBuf,
@@ -52,11 +65,31 @@ pub struct Registration {
     tii: TiiFile,
     protocol: Protocol,
     skill: SkillDocument,
-    network: Network,
     tii_digest: String,
     skill_digest: String,
-    revision: String,
+    profiles: Vec<DeployableProfile>,
+    undeployable: Vec<Ineligible>,
     provenance: Option<Provenance>,
+}
+
+/// A TII profile named after the network it serves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeployableProfile {
+    /// The TII profile, which is also the network's name.
+    pub profile: String,
+    /// The network the profile serves.
+    pub network: Network,
+    /// The revision of the deployment on this profile; see [`revision`].
+    pub revision: String,
+}
+
+/// A TII profile that is not an eligible deployment, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ineligible {
+    /// The TII profile.
+    pub profile: String,
+    /// Why it cannot be selected.
+    pub reason: String,
 }
 
 impl Registration {
@@ -64,9 +97,8 @@ impl Registration {
     /// artifact is fetched with the default [`OciFetcher`], caching in the [`CACHE_DIR`]
     /// beside the bundle.
     ///
-    /// Every failure is reported with the bundle path: a broken network rule
-    /// as [`FluentError::NetworkMismatch`], every other rule, including a
-    /// failed fetch, as [`FluentError::RegistrationUnavailable`].
+    /// Every failure, including a failed fetch, is reported with the bundle
+    /// path as [`FluentError::RegistrationUnavailable`].
     pub async fn load(bundle: impl AsRef<Path>) -> Result<Registration, FluentError> {
         let bundle = bundle.as_ref();
         let parent = bundle.parent().unwrap_or(Path::new(""));
@@ -167,31 +199,6 @@ impl Registration {
             )));
         }
 
-        let deployment = &manifest.deployment;
-        if !tii.profiles.contains_key(&deployment.profile) {
-            let mut available: Vec<&str> = tii.profiles.keys().map(String::as_str).collect();
-            available.sort_unstable();
-            return Err(reject(format!(
-                "missing profile: `{}` is not defined in the TII (defined: {})",
-                deployment.profile,
-                available.join(", ")
-            )));
-        }
-        let network = Network::from_profile(&deployment.profile).ok_or_else(|| {
-            reject(format!(
-                "profile `{}` cannot be deployed: only the mainnet, preprod and preview \
-                 profiles are allowed",
-                deployment.profile
-            ))
-        })?;
-        if network != deployment.network {
-            return Err(FluentError::NetworkMismatch {
-                requested: deployment.network.to_string(),
-                available: vec![network.to_string()],
-                registration: Some(bundle.display().to_string()),
-            });
-        }
-
         let (skill_bytes, skill_name) = match skill_source {
             SkillSource::File(path) => {
                 let bytes = fs::read(bundle.join(&path))
@@ -208,17 +215,35 @@ impl Registration {
         check_skill_dependencies(&skill, &tii)
             .map_err(|problems| reject(format!("invalid skill {skill_name}: {problems}")))?;
 
-        let revision = revision(&tii_digest, &skill_digest, &deployment.profile, network);
+        let mut names: Vec<&String> = tii.profiles.keys().collect();
+        names.sort_unstable();
+        let mut profiles = Vec::new();
+        let mut undeployable = Vec::new();
+        for name in names {
+            match Network::from_profile(name) {
+                Some(network) => profiles.push(DeployableProfile {
+                    profile: name.clone(),
+                    network,
+                    revision: revision(&tii_digest, &skill_digest, name, network),
+                }),
+                None => undeployable.push(Ineligible {
+                    profile: name.clone(),
+                    reason: "not a deployment profile: only mainnet, preprod and preview are"
+                        .to_string(),
+                }),
+            }
+        }
+
         Ok(Registration {
             bundle: bundle.to_path_buf(),
             manifest,
             tii,
             protocol,
             skill,
-            network,
             tii_digest,
             skill_digest,
-            revision,
+            profiles,
+            undeployable,
             provenance,
         })
     }
@@ -258,14 +283,10 @@ impl Registration {
         &self.skill
     }
 
-    /// The deployment profile.
-    pub fn profile(&self) -> &str {
-        &self.manifest.deployment.profile
-    }
-
-    /// The network the registration serves.
-    pub fn network(&self) -> Network {
-        self.network
+    /// The TII profiles named after a network, in profile order, whether or
+    /// not the server serves that network.
+    pub fn deployable_profiles(&self) -> &[DeployableProfile] {
+        &self.profiles
     }
 
     /// `sha256:<hex>` of the TII bytes.
@@ -276,11 +297,6 @@ impl Registration {
     /// `sha256:<hex>` of the skill bytes.
     pub fn skill_digest(&self) -> &str {
         &self.skill_digest
-    }
-
-    /// The registration revision; see [`revision`].
-    pub fn revision(&self) -> &str {
-        &self.revision
     }
 
     /// Where a registry-sourced artifact came from; `None` for local bundles.
@@ -324,7 +340,7 @@ pub fn sha256_digest(bytes: &[u8]) -> String {
     format!("sha256:{}", hex::encode(Sha256::digest(bytes)))
 }
 
-/// The registration revision: the first 12 hex digits of the SHA-256 of
+/// A deployment's revision: the first 12 hex digits of the SHA-256 of
 /// `{tii_digest}{skill_digest}{profile}{network}`, concatenated as UTF-8 with
 /// the digests in their `sha256:<hex>` form.
 pub fn revision(tii_digest: &str, skill_digest: &str, profile: &str, network: Network) -> String {
@@ -337,13 +353,105 @@ pub fn revision(tii_digest: &str, skill_digest: &str, profile: &str, network: Ne
     hex
 }
 
-/// Loaded registrations by slug, in slug order. Immutable once built.
+/// A registration on one of its TII profiles: what a user selects.
+#[derive(Debug, Clone)]
+pub struct Deployment {
+    registration: Arc<Registration>,
+    profile: DeployableProfile,
+}
+
+impl Deployment {
+    /// The deployment id, `{slug}/{profile}`.
+    pub fn id(&self) -> String {
+        deployment_id(self.slug(), self.profile())
+    }
+
+    /// The registration deployed.
+    pub fn registration(&self) -> &Arc<Registration> {
+        &self.registration
+    }
+
+    /// The registration slug.
+    pub fn slug(&self) -> &str {
+        self.registration.slug()
+    }
+
+    /// The TII profile supplying deployment values.
+    pub fn profile(&self) -> &str {
+        &self.profile.profile
+    }
+
+    /// The network the deployment serves.
+    pub fn network(&self) -> Network {
+        self.profile.network
+    }
+
+    /// The deployment's revision; see [`revision`].
+    pub fn revision(&self) -> &str {
+        &self.profile.revision
+    }
+}
+
+/// The deployment id of profile `profile` of registration `slug`.
+pub fn deployment_id(slug: &str, profile: &str) -> String {
+    format!("{slug}/{profile}")
+}
+
+/// Loaded registrations by slug and their eligible deployments, in slug
+/// then profile order. Immutable once built.
 #[derive(Debug, Clone, Default)]
 pub struct Catalog {
     registrations: BTreeMap<String, Arc<Registration>>,
+    /// Eligible deployments by `(slug, profile)`.
+    deployments: BTreeMap<(String, String), Deployment>,
+    /// Ineligible profiles by slug.
+    ineligible: BTreeMap<String, Vec<Ineligible>>,
 }
 
 impl Catalog {
+    /// A catalog of `registrations` serving the networks `served` accepts.
+    fn new(
+        registrations: BTreeMap<String, Arc<Registration>>,
+        served: impl Fn(Network) -> bool,
+    ) -> Catalog {
+        let mut deployments = BTreeMap::new();
+        let mut ineligible: BTreeMap<String, Vec<Ineligible>> = BTreeMap::new();
+        for (slug, registration) in &registrations {
+            let mut refused = registration.undeployable.clone();
+            for profile in &registration.profiles {
+                if served(profile.network) {
+                    deployments.insert(
+                        (slug.clone(), profile.profile.clone()),
+                        Deployment {
+                            registration: Arc::clone(registration),
+                            profile: profile.clone(),
+                        },
+                    );
+                } else {
+                    refused.push(Ineligible {
+                        profile: profile.profile.clone(),
+                        reason: format!("the server has no [networks.{}] table", profile.network),
+                    });
+                }
+            }
+            refused.sort_by(|a, b| a.profile.cmp(&b.profile));
+            ineligible.insert(slug.clone(), refused);
+        }
+        Catalog {
+            registrations,
+            deployments,
+            ineligible,
+        }
+    }
+
+    /// This catalog with only the networks `config` has resolvers for: a
+    /// deployment on any other network becomes [`Ineligible`].
+    pub fn served_by(self, config: &Config) -> Catalog {
+        Catalog::new(self.registrations, |network| {
+            config.networks.contains_key(network.as_str())
+        })
+    }
+
     /// The registration with `slug`, if one was loaded.
     pub fn get(&self, slug: &str) -> Option<&Arc<Registration>> {
         self.registrations.get(slug)
@@ -352,6 +460,34 @@ impl Catalog {
     /// Every registration, in slug order.
     pub fn iter(&self) -> impl Iterator<Item = &Arc<Registration>> {
         self.registrations.values()
+    }
+
+    /// The eligible deployment of `slug` on `profile`.
+    pub fn deployment(&self, slug: &str, profile: &str) -> Option<&Deployment> {
+        self.deployments
+            .get(&(slug.to_string(), profile.to_string()))
+    }
+
+    /// Every eligible deployment, in slug then profile order.
+    pub fn deployments(&self) -> impl Iterator<Item = &Deployment> {
+        self.deployments.values()
+    }
+
+    /// The eligible deployments of registration `slug`, in profile order.
+    pub fn deployments_of<'a>(
+        &'a self,
+        slug: &str,
+    ) -> impl Iterator<Item = &'a Deployment> + use<'a> {
+        let slug = slug.to_string();
+        self.deployments
+            .values()
+            .filter(move |deployment| deployment.slug() == slug)
+    }
+
+    /// The profiles of registration `slug` that are not eligible deployments,
+    /// in profile order.
+    pub fn ineligible(&self, slug: &str) -> &[Ineligible] {
+        self.ineligible.get(slug).map_or(&[], Vec::as_slice)
     }
 
     /// The number of registrations.
@@ -383,8 +519,19 @@ pub struct Loaded {
     pub rejected: Vec<Rejection>,
 }
 
+/// Loads every bundle in `config`'s `[registrations].dir`, as [`load_dir`]
+/// does, keeping as deployments only the networks `config` has resolvers for.
+pub async fn load(config: &Config) -> Result<Loaded, FluentError> {
+    let loaded = load_dir(&config.registrations.dir).await?;
+    Ok(Loaded {
+        catalog: loaded.catalog.served_by(config),
+        rejected: loaded.rejected,
+    })
+}
+
 /// Loads every bundle in `dir`, fetching registry-sourced artifacts with the
-/// default [`OciFetcher`] and caching it in `dir`/[`CACHE_DIR`].
+/// default [`OciFetcher`] and caching it in `dir`/[`CACHE_DIR`]. Every
+/// deployment network counts as served; see [`load`].
 ///
 /// A bundle that breaks a rule, or whose artifact cannot be fetched, is rejected
 /// on its own and logged; the others still load. Slugs must be unique across
@@ -468,7 +615,7 @@ pub async fn load_dir_with(
     }
 
     Ok(Loaded {
-        catalog: Catalog { registrations },
+        catalog: Catalog::new(registrations, |_| true),
         rejected,
     })
 }

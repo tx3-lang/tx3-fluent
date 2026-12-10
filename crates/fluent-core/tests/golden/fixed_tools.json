@@ -7,7 +7,7 @@
       "additionalProperties": false,
       "properties": {
         "protocol": {
-          "description": "A registration slug, such as strike_staking_mainnet, or a protocol as scope/name, such as strike-finance/strike-staking.",
+          "description": "A registration slug, such as strike_staking, or a protocol as scope/name, such as strike-finance/strike-staking.",
           "type": "string"
         }
       },
@@ -52,75 +52,84 @@
           },
           "type": "array"
         },
-        "deployment": {
-          "additionalProperties": false,
-          "description": "How this server deploys the protocol.",
-          "properties": {
-            "bound": {
-              "description": "The parties and environment fields the profile binds, which the user\nis never asked for, in name order.",
-              "items": {
-                "type": "string"
+        "deployments": {
+          "description": "The caller's deployments of the protocol, in profile order.",
+          "items": {
+            "additionalProperties": false,
+            "description": "One deployment of the protocol a [`SkillResult`] explains: what the skill\nitself never names.",
+            "properties": {
+              "bound": {
+                "description": "The parties and environment fields the profile binds, which the user\nis never asked for, in name order.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
-              "type": "array"
-            },
-            "network": {
-              "description": "The network the deployment serves.",
-              "oneOf": [
-                {
-                  "const": "mainnet",
-                  "description": "Cardano mainnet.",
-                  "type": "string"
-                },
-                {
-                  "const": "preprod",
-                  "description": "The preprod testnet.",
-                  "type": "string"
-                },
-                {
-                  "const": "preview",
-                  "description": "The preview testnet.",
-                  "type": "string"
-                }
-              ]
-            },
-            "profile": {
-              "description": "The TII profile supplying deployment values.",
-              "type": "string"
-            },
-            "tools": {
-              "description": "The tool preparing each transaction, in transaction name order.",
-              "items": {
-                "additionalProperties": false,
-                "description": "The tool preparing one transaction.",
-                "properties": {
-                  "tool": {
-                    "description": "The tool name.",
+              "network": {
+                "description": "The network the deployment serves.",
+                "oneOf": [
+                  {
+                    "const": "mainnet",
+                    "description": "Cardano mainnet.",
                     "type": "string"
                   },
-                  "tx": {
-                    "description": "The transaction, as the TII names it.",
+                  {
+                    "const": "preprod",
+                    "description": "The preprod testnet.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "preview",
+                    "description": "The preview testnet.",
                     "type": "string"
                   }
-                },
-                "required": [
-                  "tx",
-                  "tool"
-                ],
-                "type": "object"
+                ]
               },
-              "type": "array"
-            }
+              "profile": {
+                "description": "The TII profile supplying deployment values.",
+                "type": "string"
+              },
+              "revision": {
+                "description": "The deployment's revision.",
+                "type": "string"
+              },
+              "tools": {
+                "description": "The tool preparing each transaction, in transaction name order.",
+                "items": {
+                  "additionalProperties": false,
+                  "description": "The tool preparing one transaction.",
+                  "properties": {
+                    "tool": {
+                      "description": "The tool name.",
+                      "type": "string"
+                    },
+                    "tx": {
+                      "description": "The transaction, as the TII names it.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "tx",
+                    "tool"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "profile",
+              "network",
+              "revision",
+              "tools",
+              "bound"
+            ],
+            "type": "object"
           },
-          "required": [
-            "profile",
-            "network",
-            "tools",
-            "bound"
-          ],
-          "type": "object"
+          "type": "array"
         },
         "markdown": {
-          "description": "The skill's Markdown body, with the generated deployment section after\nits title.",
+          "description": "The skill's Markdown body, with the generated deployments section\nafter its title.",
           "type": "string"
         },
         "protocol": {
@@ -129,30 +138,6 @@
           "properties": {
             "name": {
               "description": "The protocol name within its scope.",
-              "type": "string"
-            },
-            "network": {
-              "description": "The network the registration serves.",
-              "oneOf": [
-                {
-                  "const": "mainnet",
-                  "description": "Cardano mainnet.",
-                  "type": "string"
-                },
-                {
-                  "const": "preprod",
-                  "description": "The preprod testnet.",
-                  "type": "string"
-                },
-                {
-                  "const": "preview",
-                  "description": "The preview testnet.",
-                  "type": "string"
-                }
-              ]
-            },
-            "registration_revision": {
-              "description": "The registration revision.",
               "type": "string"
             },
             "registration_slug": {
@@ -172,9 +157,7 @@
             "scope",
             "name",
             "version",
-            "registration_slug",
-            "registration_revision",
-            "network"
+            "registration_slug"
           ],
           "type": "object"
         },
@@ -189,7 +172,7 @@
         "protocol",
         "skill_revision",
         "dependencies",
-        "deployment",
+        "deployments",
         "markdown"
       ],
       "title": "SkillResult",

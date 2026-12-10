@@ -100,7 +100,7 @@ names, against the endpoint above.
 `crates/fluent-server/tests/live_hosted.rs` takes the same variables and
 prepares a transfer in hosted mode: the bundles in `deploy/hosted/registrations`,
 fetched from the registry, served in `oidc` mode (against a local JWKS) for a
-test user who selected `transfer_preprod`, then checks the CBOR with
+test user who selected `transfer/preprod`, then checks the CBOR with
 [`cargo xtask verify`](#checking-a-transaction). The `Live` workflow
 (`.github/workflows/live.yml`) runs both live tests weekly and on manual
 dispatch, and skips green without the secrets.
@@ -180,25 +180,31 @@ fluent registrations check --config examples/config/self-hosted.toml
 `registrations check` loads the configuration, then every bundle in
 `[registrations].dir`, fetching [registry artifacts](#registry-artifacts), and
 prints one TOML `[[registration]]` table per registration (slug, protocol,
-network, profile, revision, digests, bundle) and one `[[rejected]]` table per
-rejected bundle (bundle, error code, message). A registry-sourced registration
-adds a `[registration.provenance]` table: `registry_url`, `ref`,
+digests, bundle) and one `[[rejected]]` table per rejected bundle (bundle,
+error code, message). Each registration lists its
+[deployments](#deployments) as `[[registration.deployment]]` tables (profile,
+network, revision) and every other TII profile as a
+`[[registration.ineligible]]` table (profile, reason). A registration with no
+eligible deployment still loads, with a warning on stderr. A registry-sourced
+registration adds a `[registration.provenance]` table: `registry_url`, `ref`,
 `manifest_digest`, `skill_digest`, and, when the manifest has them,
 `source_digest` and `source_revision`. It exits non-zero when any bundle is rejected or the
 directory cannot be read.
 
 ```sh
 fluent prepare --config fluent.toml \
-  --registration transfer_preprod --tx transfer \
+  --registration transfer --profile preprod --tx transfer \
   --args '{"quantity": 2000000, "sender": "addr_test1…", "receiver": "addr_test1…", "middleman": "addr_test1…"}'
 ```
 
 `prepare` loads the configuration and the registrations, prepares one
-transaction (see [Preparing transactions](#preparing-transactions)) and prints
+transaction of the deployment `--registration`/`--profile` (see
+[Preparing transactions](#preparing-transactions)) and prints
 the `PreparedTransaction` envelope as JSON. On failure it prints
 `{"error": {"code", "message", "details"}}` instead (`details` only when there
 are some) and exits non-zero. Rejected bundles are reported on stderr and do
-not stop the others. Nothing is signed or submitted.
+not stop the others. `[[selections]]` does not limit it: any eligible
+deployment can be prepared. Nothing is signed or submitted.
 
 ```sh
 fluent address inspect addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz
@@ -276,7 +282,7 @@ first, then `--` and Inspector's options:
 
 ```sh
 npx @modelcontextprotocol/inspector --cli fluent serve --stdio --config fluent.toml \
-  -- --method tools/call --tool-name fluent_get_skill --tool-arg protocol=transfer_preprod
+  -- --method tools/call --tool-name fluent_get_skill --tool-arg protocol=transfer
 ```
 
 A desktop client registers the same command, for example:
@@ -401,8 +407,8 @@ and the [MCP authorization specification](https://modelcontextprotocol.io/specif
 ### Companion site
 
 With `[site].enabled = true`, `fluent serve --http` also serves a small
-browser site where users sign in and choose the registrations their MCP
-clients see. It requires `oidc` authentication and a `[store]`: users sign in
+browser site where users sign in and choose the
+[deployments](#deployments) their MCP clients see. It requires `oidc` authentication and a `[store]`: users sign in
 with the same issuer as `/mcp`, and their choices are the store's selections.
 Pages are server-rendered without scripts and share one stylesheet.
 
@@ -412,9 +418,9 @@ Pages are server-rendered without scripts and share one stylesheet.
 | `GET /auth/login` | no | Redirects to the issuer's sign-in. |
 | `GET /auth/callback` | no | Finishes the sign-in, then redirects to `/protocols`. |
 | `POST /auth/logout` | yes | Ends the session, then redirects to `/`. |
-| `GET /protocols` | yes | Every registration: protocol, version, network, profile, revision, status (enabled, disabled or update required) and a toggle. |
-| `POST /protocols/{slug}` | yes | `enabled=on` selects the registration at its current revision; `enabled=off` deselects it. |
-| `GET /connect` | yes | The MCP server URL, `{public_url}/mcp`, the ChatGPT steps above and the user's enabled protocols. |
+| `GET /protocols` | yes | Every registration, with its protocol and version, and one row per eligible deployment: network, profile, revision, status (enabled, disabled or update required) and a toggle. |
+| `POST /protocols/{slug}/{profile}` | yes | `enabled=on` selects the deployment at its current revision; `enabled=off` deselects it. |
+| `GET /connect` | yes | The MCP server URL, `{public_url}/mcp`, the ChatGPT steps above and the user's enabled deployments. |
 | `GET /site.css` | no | The stylesheet. |
 
 Sign-in is the OAuth 2.1 authorization code flow with PKCE (S256), as a
@@ -435,13 +441,13 @@ such cookie for ten minutes.
 A signed-in page without a session redirects to `/`. A revoked user is
 refused with `403` and their session cookie removed. Every form carries the
 session's CSRF token; a POST without it is refused with `403`. An unknown
-slug is `404`. A changed selection appears on the user's client's next
+slug, or a profile that is not an eligible deployment of it, is `404`. A changed selection appears on the user's client's next
 `tools/list`; the server sends no `notifications/tools/list_changed`. With
 `[site].enabled = false`
 none of these routes exist (`404`).
 
 ![The landing page](docs/site/landing.png)
-![The protocols page, with a stale and an enabled registration](docs/site/protocols.png)
+![The protocols page, with a stale and an enabled deployment](docs/site/protocols.png)
 ![The connect page](docs/site/connect.png)
 
 To try it locally against the Tx3 Auth0 tenant, whose site application
@@ -517,7 +523,7 @@ See [Over HTTP](#over-http) for how each mode checks a request.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `sqlite_path` | path | required | SQLite database file: users, their selections and daily quota counts. |
+| `sqlite_path` | path | required | SQLite database file: users, their deployment selections and daily quota counts. |
 
 ### `[site]` (optional)
 
@@ -531,6 +537,28 @@ When `enabled = true`, every other key is required, and so are
 | `oidc_client_id_env` | variable name | none | Variable holding the OIDC client ID used for sign-in. |
 | `oidc_client_secret_env` | variable name | none | Variable holding the OIDC client secret used for sign-in. |
 | `redirect_url` | URL | none | OIDC redirect URL registered with the identity provider. |
+
+### `[[selections]]`
+
+The [deployments](#deployments) MCP clients see when there is no user store.
+Required, with at least one entry, unless `auth.mode = "oidc"` with a
+`[store]`, where it is an error: there each user's selections come from the
+store, made on the [companion site](#companion-site).
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `registration` | slug | required | The registration's slug. |
+| `profile` | string | required | The TII profile of the deployment. |
+
+`serve` refuses to start when an entry names no eligible deployment, and its
+message lists the eligible ones. Repeated entries count once. `fluent
+prepare` ignores the table.
+
+```toml
+[[selections]]
+registration = "transfer"
+profile = "preprod"
+```
 
 ### Environment overrides
 
@@ -553,15 +581,19 @@ overrides, so they can hold secrets named by `*_env` keys.
 ### Examples
 
 - [`examples/config/self-hosted.toml`](examples/config/self-hosted.toml):
-  a local operator with a bearer token, a devnet and preprod.
+  a local operator with a bearer token, a devnet and preprod, selecting
+  `transfer/preprod`.
 - [`examples/config/hosted.toml`](examples/config/hosted.toml): a public
   deployment at `https://fluent.tx3.land` with OIDC from the Tx3 Auth0 tenant,
-  mainnet and preprod, and the site enabled.
+  mainnet and preprod, and the site enabled; users select their deployments,
+  so it has no `[[selections]]`.
 
 ## Registration bundles
 
-A registration binds one protocol's TII, its consumption skill and one
-deployment profile. Each non-hidden subdirectory of `[registrations].dir` is
+A registration makes one protocol version available: its TII and its
+consumption skill. Which networks it is served on follows from its TII
+profiles and the server's networks (see [Deployments](#deployments)). Each
+non-hidden subdirectory of `[registrations].dir` is
 one bundle; entries whose names start with `.` (such as a cache) and plain
 files are skipped. Registrations are loaded once at startup: changing a bundle
 takes effect on restart.
@@ -572,9 +604,9 @@ carries both files.
 
 ```text
 registrations/
-  transfer_preprod/
+  transfer/
     registration.toml   manifest; source = "registry"
-  strike_staking_mainnet/
+  strike_staking/
     registration.toml   manifest; source = "local"
     SKILL.md            consumption skill; source = "local" only
     protocol.tii        TII; source = "local" only
@@ -587,7 +619,7 @@ Unknown keys are errors. Paths are relative to the bundle and must stay inside
 it.
 
 ```toml
-slug = "strike_staking_mainnet"          # ^[a-z][a-z0-9_]{2,40}$, unique
+slug = "strike_staking"                  # ^[a-z][a-z0-9_]{2,40}$, unique
 [protocol]                                # equal to the TII protocol block
 scope = "open-tx3"
 name = "strike-staking"
@@ -602,14 +634,30 @@ tii = "protocol.tii"                      # local only; default protocol.tii
 tii_digest = "sha256:…"                   # required for registry; checked if set
 [skill]                                   # local only
 path = "SKILL.md"                         # default SKILL.md
-[deployment]
-profile = "mainnet"                       # mainnet | preprod | preview
-network = "mainnet"                       # must be the profile's network
 ```
+
+A `[deployment]` table is rejected: "deployments are selected, not
+configured: remove `[deployment]`".
 
 A registry-sourced bundle carries no TII and no skill, and its manifest has no
 `[skill]` table ("registry bundles take their skill from the artifact"): both
 come only from the digest-verified [registry fetch](#registry-artifacts).
+
+### Deployments
+
+A deployment is a registration served on one network with one TII profile. Its
+id is `{slug}/{profile}`, for example `transfer/preprod`. A registration's
+eligible deployments are its TII profiles named `mainnet`, `preprod` or
+`preview` whose network has a [`[networks.<name>]`](#networksname-at-least-one)
+table; the network is the profile's name. Every other profile is ineligible,
+`local` and custom profiles included, and so is a profile whose network the
+server does not serve; `registrations check` lists them with the reason. One
+registration serves every eligible network of its protocol.
+
+Users choose deployments, not registrations: with a store, on the
+[companion site](#companion-site); without one, the operator lists them in
+[`[[selections]]`](#selections). A client sees the tools of its selected
+deployments and nothing else.
 
 ### Registry artifacts
 
@@ -694,26 +742,23 @@ A bundle is rejected, without stopping the others, when:
   [Registry artifacts](#registry-artifacts);
 - the manifest breaks a rule above, or its `tii_digest` differs from the TII's;
 - `[protocol]` differs from the TII `protocol` block;
-- the profile is not defined in the TII, or is not `mainnet`, `preprod` or
-  `preview` (so `local` is rejected);
-- `deployment.network` differs from the profile's network
-  (`network_mismatch`);
+- the manifest has a `[deployment]` table;
 - the skill carries a removed key (`protocol`, `tii_digest` or `network`),
   its `name` breaks its pattern, or a dependency names a transaction the TII
   does not define;
 - another loaded bundle has the same slug: every claimant is rejected.
 
-Every rejection except `network_mismatch` has the code
-`registration_unavailable`, and its message names the bundle path and the
-broken rule.
+Every rejection has the code `registration_unavailable`, and its message
+names the bundle path and the broken rule. A registration without an eligible
+deployment is not rejected.
 
 ### Digests and revision
 
 `tii_digest` and `skill_digest` are `sha256:<hex>` over the exact bytes,
 whether they come from a layer or from a file.
-The revision is the first 12 hex digits of the SHA-256 of the string
-`{tii_digest}{skill_digest}{profile}{network}`, digests in their `sha256:<hex>`
-form:
+Each deployment has its own revision: the first 12 hex digits of the SHA-256
+of the string `{tii_digest}{skill_digest}{profile}{network}`, digests in their
+`sha256:<hex>` form:
 
 ```sh
 printf '%s' "$tii_digest$skill_digest$profile$network" | sha256sum | cut -c1-12
@@ -721,13 +766,14 @@ printf '%s' "$tii_digest$skill_digest$profile$network" | sha256sum | cut -c1-12
 
 ## Tool catalog
 
-Every loaded registration offers one MCP tool per TII transaction. Two fixed
-tools are always offered as well. Tool descriptors are computed once from the
-loaded registrations; nothing here invokes a tool.
+Every eligible [deployment](#deployments) offers one MCP tool per TII
+transaction; a client is listed the tools of its selected deployments. Two
+fixed tools are always offered as well. Tool descriptors are computed once
+from the loaded registrations; nothing here invokes a tool.
 
 | Field | Transaction tool |
 | --- | --- |
-| name | `{slug}_{tx}`: the TII transaction name lowercased, every character outside `[a-z0-9_]` replaced by `_`; at most 64 characters. |
+| name | `{slug}_{profile}_{tx}`: the TII transaction name lowercased, every character outside `[a-z0-9_]` replaced by `_`; at most 64 characters. For example `transfer_preprod_transfer`. |
 | title | `{protocol name} {version} · {tx} ({network})`, with the transaction name as the TII writes it. |
 | description | The TII transaction description, if any, then: `Prepares an UNSIGNED {network} transaction for {scope}/{name}:{version}. Nothing is signed or submitted. Call fluent_get_skill for this protocol before using this tool.` |
 | input schema | Self-contained; see below. |
@@ -744,6 +790,7 @@ The input schema starts from the transaction's `params` and has no `$ref`:
   `policy`, `asset_name` and `amount`, and `Utxo` an object;
 - `#/components/schemas/{Name}` is replaced by the TII's own component;
 - keywords written next to a `$ref`, such as a `description`, are kept;
+- the schema is built per deployment, from its profile;
 - after the parameters come one required string property per party the
   deployment profile does not bind (named as the party in lowercase and
   described as its bech32 address), then every environment field the profile
@@ -757,30 +804,34 @@ be built, and it is reported as `registration_unavailable`, when a `$ref`
 cannot be resolved or is recursive, when a tool name is too long or shared by
 two of its transactions, or when a parameter, party and environment field
 share an argument name (names are compared in lowercase, bound or not). Two
-tools with the same name, across registrations or with a fixed tool, are an
+tools with the same name, across deployments or with a fixed tool, are an
 error for the whole catalog.
 
 | Fixed tool | Input | Output | Annotations |
 | --- | --- | --- | --- |
-| `fluent_get_skill` | `{ protocol }`: a registration slug or `scope/name` | `{ protocol: { scope, name, version, registration_slug, registration_revision, network }, skill_revision, dependencies, deployment: { profile, network, tools: [{ tx, tool }], bound }, markdown }`: `markdown` is the skill body with a generated `## Deployment` section after its `# ` title (see below) | read-only, idempotent, closed world |
+| `fluent_get_skill` | `{ protocol }`: a registration slug or `scope/name` | `{ protocol: { scope, name, version, registration_slug }, skill_revision, dependencies, deployments: [{ profile, network, revision, tools: [{ tx, tool }], bound }], markdown }`: `deployments` are the caller's selected deployments of the protocol, and `markdown` is the skill body with a generated `## Deployments` section after its `# ` title (see below). A protocol with no selected deployment is `unknown_protocol`. | read-only, idempotent, closed world |
 | `fluent_inspect_address` | `{ address }` | an `AddressReport` object | read-only, idempotent, closed world |
 
 Skills are network-agnostic, so `fluent_get_skill` supplies what they leave
-to the deployment. `deployment` names the profile, the network, the tool of
-each transaction, and the parties and environment fields the profile binds.
-`markdown` is the skill body with this section inserted after its first line
-when that line is a `# ` title, and before the body otherwise:
+to the deployment. Each entry of `deployments` names the profile, the network,
+the revision, the tool of each transaction, and the parties and environment
+fields the profile binds. `markdown` is the skill body with this section
+inserted after its first line when that line is a `# ` title, and before the
+body otherwise, with one `### {network}` subsection per deployment, in profile
+order:
 
 ```markdown
-## Deployment
+## Deployments
 
-Tx3 Fluent serves this protocol, {scope}/{name}:{version}, on {network} (profile `{profile}`).
+Tx3 Fluent serves this protocol, {scope}/{name}:{version}, on: {networks, comma-separated}. Every tool prepares an UNSIGNED transaction. Nothing is signed or submitted.
 
+### {network}
+
+- Profile: `{profile}`.
 - Tools: `{tx}` is `{tool}`[; `{tx}` is `{tool}`…].
 - Set by the deployment, never ask the user for: {bound names, comma-separated, or "nothing"}.
 - Addresses: {the network's address line}
 - Run `fluent_inspect_address` on every address before using it, and check its network against {network}.
-- Every tool prepares an UNSIGNED transaction. Nothing is signed or submitted.
 ```
 
 The address line says mainnet addresses start with `addr1` and stake
@@ -792,17 +843,17 @@ monetary value.
 ## Preparing transactions
 
 `fluent_core::Engine` is built once at startup from the configuration and the
-loaded registrations. For each registration it builds one Rust SDK client
-(`Protocol::client()`) against the TRP endpoint of the registration's network
-(`[networks.<network>].trp_url`), with the `dmtr-api-key` header when that
-network's `trp_api_key_env` is set, and with the deployment profile selected.
-A registration whose network has no `[networks]` table is kept and answered
-with `network_mismatch`.
+loaded registrations. For each eligible [deployment](#deployments) it builds
+one Rust SDK client (`Protocol::client()`) against the TRP endpoint of the
+deployment's network (`[networks.<network>].trp_url`), with the
+`dmtr-api-key` header when that network's `trp_api_key_env` is set, and with
+the deployment's profile selected.
 
-`Engine::prepare(PrepareRequest { registration, tx, args })`:
+`Engine::prepare(PrepareRequest { registration, profile, tx, args })`:
 
-1. Finds the registration by slug (`unknown_protocol`) and the transaction by
-   its TII name (`unknown_transaction`).
+1. Finds the deployment `{registration}/{profile}` (`unknown_protocol`,
+   naming the deployment id, also for an ineligible profile) and the
+   transaction by its TII name (`unknown_transaction`).
 2. Rejects any argument named like a party or environment field the profile
    binds, compared in lowercase (`invalid_arguments`, "deployment-bound value
    cannot be overridden").
@@ -866,21 +917,26 @@ Nothing the engine logs contains an argument value or an API key.
   (`path`, `message`) and `InputDiagnostic` (counts only) carry the
   structured details of `invalid_arguments` and unresolved inputs.
 - `fluent_core::envelope::PreparedTransaction`: the unsigned-transaction
-  result. `status`, `signed`, `submitted` and `next_steps` are fixed values, and
+  result. `protocol` names the registration slug, the deployment's `profile`
+  and, as `registration_revision`, the deployment's revision. `status`, `signed`, `submitted` and `next_steps` are fixed values, and
   it derives `schemars::JsonSchema` for use as an MCP output schema.
-- `fluent_core::registration`: the async `load_dir` returns a `Catalog` (slug
-  → `Arc<Registration>`, with `get` and `iter`) and the rejected bundles;
-  `load_dir_with` takes an `OciFetcher`, for example one with another timeout.
-  `Registration` exposes its `Manifest`, `SkillDocument`, TII, digests,
-  revision and, for registry bundles, `provenance()`, and cannot be changed
-  once loaded.
+- `fluent_core::registration`: the async `load(&Config)` returns a `Catalog`
+  of the deployments the configuration's networks serve, and the rejected
+  bundles; `load_dir` serves every network, and `load_dir_with` takes an
+  `OciFetcher`, for example one with another timeout. `Catalog` maps slug →
+  `Arc<Registration>` (`get`, `iter`) and holds every eligible `Deployment`
+  (`deployment(slug, profile)`, `deployments`, `deployments_of`) and each
+  registration's ineligible profiles (`ineligible`). `Registration` exposes
+  its `Manifest`, `SkillDocument`, TII, digests, deployable profiles and, for
+  registry bundles, `provenance()`, and cannot be changed once loaded.
+  `Deployment` gives its `id()` (`{slug}/{profile}`), network and revision.
 - `fluent_core::registry`: `OciFetcher::fetch_artifact(&RegistrySource)`
   returns a `FetchedArtifact` (the verified TII and skill bytes, its
   `Provenance` and whether it came from the cache) or a `FetchError` naming
   the failed check.
-- `fluent_core::catalog`: `build_tools(&Registration)` and `fixed_tools()`
+- `fluent_core::catalog`: `build_tools(&Deployment)` and `fixed_tools()`
   return `ToolDescriptor`s (`name`, `title`, `description`, `input_schema`,
-  `output_schema`, `annotations`, `registration_slug`, `tx_name`);
+  `output_schema`, `annotations`, `registration_slug`, `profile`, `tx_name`);
   `all_tools(&Catalog)` returns both and rejects duplicate names.
   `catalog::schema::inline` is the pure `$ref` inliner, and `SkillResult` is
   the `fluent_get_skill` result.
@@ -890,8 +946,8 @@ Nothing the engine logs contains an argument value or an API key.
 - `fluent_core::summary`: `decode(tx_hex) -> Summary { tx_hash, transaction }`.
 - `fluent_server::mcp`: `FluentHandler` (the rmcp `ServerHandler` over an
   `Arc<Catalog>`, an `Arc<Engine>` and a `ToolScope`), `ToolScope`
-  (`visible_slugs`, the registrations one request sees), `AllRegistrations`
-  (every loaded one), `INSTRUCTIONS` (at most 512 characters) and
+  (`visible_deployments`, the deployment ids one request sees),
+  `ConfiguredSelections` (the `[[selections]]` of a server without a store), `INSTRUCTIONS` (at most 512 characters) and
   `error_json`. `FluentHandler::for_request` gives each HTTP request its own
   handler, whose `principal()` is the `Principal` that request authenticated
   as; `request_principal` reads the one attached to a request.

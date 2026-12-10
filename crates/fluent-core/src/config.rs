@@ -55,6 +55,22 @@ pub struct Config {
     /// The browser-facing site.
     #[serde(default)]
     pub site: SiteConfig,
+    /// `[[selections]]`: the deployments every client sees, in a mode
+    /// without a user store. Required and non-empty unless `auth.mode =
+    /// "oidc"` with a `[store]`, where selections come from the store and
+    /// this is an error.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub selections: Vec<SelectionConfig>,
+}
+
+/// One `[[selections]]` entry: a registration on one of its TII profiles.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SelectionConfig {
+    /// The registration slug.
+    pub registration: String,
+    /// The TII profile.
+    pub profile: String,
 }
 
 /// `[server]`: listener and public address.
@@ -399,6 +415,32 @@ impl Config {
             problems.push("store.sqlite_path must not be empty".to_string());
         }
 
+        if self.selections_from_store() {
+            if !self.selections.is_empty() {
+                problems.push(
+                    "[[selections]] is not allowed with auth.mode = \"oidc\" and a [store]: \
+                     selections come from the store"
+                        .to_string(),
+                );
+            }
+        } else if self.selections.is_empty() {
+            problems.push(
+                "at least one [[selections]] entry is required unless auth.mode = \"oidc\" \
+                 with a [store]"
+                    .to_string(),
+            );
+        }
+        for (index, selection) in self.selections.iter().enumerate() {
+            for (key, value) in [
+                ("registration", &selection.registration),
+                ("profile", &selection.profile),
+            ] {
+                if value.is_empty() {
+                    problems.push(format!("selections[{index}].{key} must not be empty"));
+                }
+            }
+        }
+
         let site = &self.site;
         if site.enabled {
             for (key, present) in [
@@ -443,6 +485,12 @@ impl Config {
         } else {
             Err(ConfigError::Invalid { problems })
         }
+    }
+
+    /// Whether each user's selections come from the store: `auth.mode =
+    /// "oidc"` with a `[store]`. Otherwise `[[selections]]` lists them.
+    pub fn selections_from_store(&self) -> bool {
+        matches!(self.auth, AuthConfig::Oidc { .. }) && self.store.is_some()
     }
 
     /// Renders the configuration as TOML for logs, with every secret-bearing
@@ -629,6 +677,10 @@ mod tests {
     use super::*;
 
     const MINIMAL: &str = r#"
+        [[selections]]
+        registration = "transfer"
+        profile = "preprod"
+
         [registrations]
         dir = "registrations"
 
@@ -932,6 +984,70 @@ mod tests {
         );
         let found = problems(Config::from_toml_str(&text, NO_ENV));
         assert_eq!(found, ["at least one [networks.<name>] table is required"]);
+    }
+
+    #[test]
+    fn selections_are_required_without_a_user_store() {
+        let start = MINIMAL.find("[[selections]]").unwrap();
+        let end = MINIMAL.find("[registrations]").unwrap();
+        let without = format!("{}{}", &MINIMAL[..start], &MINIMAL[end..]);
+        assert_eq!(
+            problems(Config::from_toml_str(&without, NO_ENV)),
+            [
+                "at least one [[selections]] entry is required unless auth.mode = \"oidc\" with \
+                 a [store]"
+            ]
+        );
+
+        let config = Config::from_toml_str(MINIMAL, NO_ENV).unwrap();
+        assert_eq!(
+            config.selections,
+            [SelectionConfig {
+                registration: "transfer".to_string(),
+                profile: "preprod".to_string(),
+            }]
+        );
+        assert!(!config.selections_from_store());
+    }
+
+    #[test]
+    fn selections_are_refused_with_oidc_and_a_store() {
+        let oidc = MINIMAL.replace(
+            "mode = \"token\"\n        token_env = \"FLUENT_API_TOKEN\"",
+            "mode = \"oidc\"\n        issuer = \"https://id.example\"\n        \
+             jwks_url = \"https://id.example/jwks\"\n        audience = \"fluent\"",
+        );
+        let oidc = format!(
+            "[server]\npublic_url = \"https://fluent.example\"\n{oidc}\n[store]\n\
+             sqlite_path = \"fluent.sqlite\""
+        );
+        assert_eq!(
+            problems(Config::from_toml_str(&oidc, NO_ENV)),
+            [
+                "[[selections]] is not allowed with auth.mode = \"oidc\" and a [store]: \
+                 selections come from the store"
+            ]
+        );
+
+        let start = oidc.find("[[selections]]").unwrap();
+        let end = oidc.find("[registrations]").unwrap();
+        let config =
+            Config::from_toml_str(&format!("{}{}", &oidc[..start], &oidc[end..]), NO_ENV).unwrap();
+        assert!(config.selections_from_store());
+    }
+
+    #[test]
+    fn selection_entries_need_both_keys() {
+        let text = MINIMAL.replace("profile = \"preprod\"", "profile = \"\"");
+        assert_eq!(
+            problems(Config::from_toml_str(&text, NO_ENV)),
+            ["selections[0].profile must not be empty"]
+        );
+        let text = MINIMAL.replace(
+            "profile = \"preprod\"",
+            "profile = \"preprod\"\nnetwork = 1",
+        );
+        assert!(Config::from_toml_str(&text, NO_ENV).is_err());
     }
 
     #[test]

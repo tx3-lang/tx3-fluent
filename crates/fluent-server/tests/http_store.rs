@@ -1,5 +1,5 @@
 //! `fluent serve --http` with `oidc` authentication and a `[store]`, in
-//! process: each user sees and calls only the registrations they selected, at
+//! process: each user sees and calls only the deployments they selected, at
 //! the revision they selected; revocation and restarts. The server keeps no
 //! sessions, so every request is scoped by its own token.
 
@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use common::*;
 use fluent_core::catalog::{self, ToolDescriptor};
-use fluent_core::registration::load_dir;
+use fluent_core::registration::load;
 use fluent_core::{Catalog, Engine};
 use fluent_server::mcp::FluentHandler;
 use fluent_server::store::{Select, SelectionStatus, Store, UserScopes};
@@ -20,8 +20,10 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-const STRIKE: &str = "strike_staking_mainnet";
-const TRANSFER: &str = "transfer_preprod";
+/// Deployments, as `(slug, profile)`.
+const STRIKE: (&str, &str) = ("strike_staking", "mainnet");
+const STRIKE_PREPROD: (&str, &str) = ("strike_staking", "preprod");
+const TRANSFER: (&str, &str) = ("transfer", "preprod");
 
 /// A copy of the valid fixture bundles and a store file, surviving server
 /// restarts.
@@ -67,6 +69,7 @@ impl Site {
             "[server]\nlisten = \"127.0.0.1:{port}\"\npublic_url = \"{PUBLIC_URL}\"\n\n\
              [registrations]\ndir = {}\n\n\
              [networks.preprod]\ntrp_url = \"http://127.0.0.1:9\"\n\n\
+             [networks.mainnet]\ntrp_url = \"http://127.0.0.1:9\"\n\n\
              [store]\nsqlite_path = {}\n\n\
              [auth]\n{}\n",
             toml::Value::String(self.registrations().display().to_string()),
@@ -74,9 +77,7 @@ impl Site {
             oidc_auth(&format!("{}/jwks.json", self.issuer.uri())),
         );
         let config = load_config(&text, &[]);
-        let registrations = load_dir(&config.registrations.dir)
-            .await
-            .expect("load registrations");
+        let registrations = load(&config).await.expect("load registrations");
         assert!(registrations.rejected.is_empty());
         let catalog = Arc::new(registrations.catalog);
         let engine = Arc::new(Engine::new(&config, &catalog));
@@ -115,13 +116,30 @@ struct Hosted {
 }
 
 impl Hosted {
-    /// Selects registration `slug` at its current revision for `sub`.
-    async fn select(&self, sub: &str, slug: &str) {
-        let revision = self.catalog.get(slug).expect("registration").revision();
+    /// Selects deployment `(slug, profile)` at its current revision for
+    /// `sub`.
+    async fn select(&self, sub: &str, (slug, profile): (&str, &str)) {
+        let revision = self.revision((slug, profile));
         self.store
-            .set_selection(sub, slug, Select::On { revision })
+            .set_selection(
+                sub,
+                slug,
+                profile,
+                Select::On {
+                    revision: &revision,
+                },
+            )
             .await
             .expect("select");
+    }
+
+    /// The current revision of deployment `(slug, profile)`.
+    fn revision(&self, (slug, profile): (&str, &str)) -> String {
+        self.catalog
+            .deployment(slug, profile)
+            .expect("an eligible deployment")
+            .revision()
+            .to_string()
     }
 
     /// Initializes as `sub`, as a client on protocol `2025-06-18` does; the
@@ -192,15 +210,16 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-/// Every tool of the catalog for registration `slug`.
-fn tools_of(catalog: &Catalog, slug: &str) -> BTreeSet<String> {
+/// Every tool of the catalog for deployment `(slug, profile)`.
+fn tools_of(catalog: &Catalog, (slug, profile): (&str, &str)) -> BTreeSet<String> {
     let tools: Vec<ToolDescriptor> = catalog::all_tools(catalog).expect("tools");
+    let id = format!("{slug}/{profile}");
     let names: BTreeSet<String> = tools
         .into_iter()
-        .filter(|t| t.registration_slug.as_deref() == Some(slug))
+        .filter(|t| t.deployment_id().as_deref() == Some(id.as_str()))
         .map(|t| t.name)
         .collect();
-    assert!(!names.is_empty(), "{slug} has tools");
+    assert!(!names.is_empty(), "{id} has tools");
     names
 }
 
@@ -225,9 +244,17 @@ fn error_code(result: &Value) -> String {
         .to_string()
 }
 
-/// The first transaction tool of `slug`, called with no arguments.
-fn any_tool(catalog: &Catalog, slug: &str) -> String {
-    tools_of(catalog, slug).into_iter().next().expect("a tool")
+/// The first transaction tool of a deployment, called with no arguments.
+fn any_tool(catalog: &Catalog, deployment: (&str, &str)) -> String {
+    tools_of(catalog, deployment)
+        .into_iter()
+        .next()
+        .expect("a tool")
+}
+
+/// `fluent_get_skill` arguments naming the registration of `deployment`.
+fn skill_of((slug, _): (&str, &str)) -> Value {
+    json!({ "protocol": slug })
 }
 
 #[tokio::test]
@@ -247,7 +274,7 @@ async fn a_sessionless_client_sees_and_calls_its_own_selection() {
     assert_eq!(hosted.listed_sessionless(&carol).await, fixed_tools());
 
     let result = hosted
-        .call_sessionless(&alice, "fluent_get_skill", json!({"protocol": STRIKE}))
+        .call_sessionless(&alice, "fluent_get_skill", skill_of(STRIKE))
         .await;
     assert_ne!(result["isError"], json!(true), "{result}");
     let result = hosted
@@ -284,11 +311,11 @@ async fn calling_an_unselected_tool_is_registration_unavailable() {
 
     // Nor is an unselected registration's skill served.
     let result = hosted
-        .call(&alice, "fluent_get_skill", json!({"protocol": TRANSFER}))
+        .call(&alice, "fluent_get_skill", skill_of(TRANSFER))
         .await;
     assert_eq!(result["isError"], json!(true), "{result}");
     let result = hosted
-        .call(&alice, "fluent_get_skill", json!({"protocol": STRIKE}))
+        .call(&alice, "fluent_get_skill", skill_of(STRIKE))
         .await;
     assert_ne!(result["isError"], json!(true), "{result}");
 }
@@ -299,17 +326,17 @@ async fn a_revision_bump_hides_the_registration_until_selected_again() {
     let hosted = site.start().await;
     hosted.select("alice", STRIKE).await;
     hosted.select("alice", TRANSFER).await;
-    let before = hosted.catalog.get(STRIKE).unwrap().revision().to_string();
+    let before = hosted.revision(STRIKE);
     drop(hosted);
 
     // A new skill text is a new revision.
-    let skill = site.registrations().join(STRIKE).join("SKILL.md");
+    let skill = site.registrations().join(STRIKE.0).join("SKILL.md");
     let mut text = std::fs::read_to_string(&skill).expect("read skill");
     text.push_str("\nRevised.\n");
     std::fs::write(&skill, text).expect("write skill");
 
     let hosted = site.start().await;
-    assert_ne!(hosted.catalog.get(STRIKE).unwrap().revision(), before);
+    assert_ne!(hosted.revision(STRIKE), before);
     let alice = hosted.connect("alice").await;
     assert_eq!(
         hosted.listed(&alice).await,
@@ -328,14 +355,17 @@ async fn a_revision_bump_hides_the_registration_until_selected_again() {
         .into_iter()
         .map(|s| {
             let status = s.status(&hosted.catalog);
-            (s.slug, status)
+            (s.deployment_id(), status)
         })
         .collect();
     assert_eq!(
         statuses,
         [
-            (STRIKE.to_string(), SelectionStatus::UpdateRequired),
-            (TRANSFER.to_string(), SelectionStatus::Active),
+            (
+                "strike_staking/mainnet".to_string(),
+                SelectionStatus::UpdateRequired
+            ),
+            ("transfer/preprod".to_string(), SelectionStatus::Active),
         ]
     );
 
@@ -360,7 +390,7 @@ async fn a_removed_registration_disappears() {
     let removed = any_tool(&hosted.catalog, STRIKE);
     drop(hosted);
 
-    std::fs::remove_dir_all(site.registrations().join(STRIKE)).expect("remove bundle");
+    std::fs::remove_dir_all(site.registrations().join(STRIKE.0)).expect("remove bundle");
     let hosted = site.start().await;
     let alice = hosted.connect("alice").await;
     assert_eq!(hosted.listed(&alice).await, fixed_tools());
@@ -421,7 +451,7 @@ async fn initialize_gives_no_session_and_later_requests_need_none() {
         with_fixed(&tools_of(&hosted.catalog, STRIKE))
     );
     let result = hosted
-        .call(&token, "fluent_get_skill", json!({"protocol": STRIKE}))
+        .call(&token, "fluent_get_skill", skill_of(STRIKE))
         .await;
     assert_ne!(result["isError"], json!(true), "{result}");
 }
@@ -498,6 +528,42 @@ async fn interleaved_users_see_their_own_tools_and_revocation_is_immediate() {
 }
 
 #[tokio::test]
+async fn users_selecting_different_deployments_of_one_registration_are_isolated() {
+    let site = Site::new().await;
+    let hosted = site.start().await;
+    hosted.select("alice", STRIKE_PREPROD).await;
+    hosted.select("bob", STRIKE).await;
+    let alice = hosted.connect("alice").await;
+    let bob = hosted.connect("bob").await;
+
+    let alice_tools = tools_of(&hosted.catalog, STRIKE_PREPROD);
+    let bob_tools = tools_of(&hosted.catalog, STRIKE);
+    assert!(alice_tools.is_disjoint(&bob_tools));
+    assert_eq!(hosted.listed(&alice).await, with_fixed(&alice_tools));
+    assert_eq!(hosted.listed(&bob).await, with_fixed(&bob_tools));
+
+    let result = hosted
+        .call(&alice, &any_tool(&hosted.catalog, STRIKE), json!({}))
+        .await;
+    assert_eq!(error_code(&result), "registration_unavailable");
+    let result = hosted
+        .call(&bob, &any_tool(&hosted.catalog, STRIKE_PREPROD), json!({}))
+        .await;
+    assert_eq!(error_code(&result), "registration_unavailable");
+
+    // The skill describes only the caller's own deployment.
+    let result = hosted
+        .call(&alice, "fluent_get_skill", skill_of(STRIKE))
+        .await;
+    let deployments = &result["structuredContent"]["deployments"];
+    assert_eq!(deployments.as_array().map(Vec::len), Some(1), "{result}");
+    assert_eq!(deployments[0]["profile"], "preprod");
+    let markdown = result["structuredContent"]["markdown"].as_str().unwrap();
+    assert!(markdown.contains("### preprod\n"), "{markdown}");
+    assert!(!markdown.contains("### mainnet\n"), "{markdown}");
+}
+
+#[tokio::test]
 async fn a_restart_is_invisible_to_an_initialized_client() {
     let site = Site::new().await;
     let hosted = site.start().await;
@@ -509,7 +575,7 @@ async fn a_restart_is_invisible_to_an_initialized_client() {
     // Same port, same store; the client does not initialize again.
     let hosted = site.restart_on(port).await;
     let result = hosted
-        .call(&alice, "fluent_get_skill", json!({"protocol": STRIKE}))
+        .call(&alice, "fluent_get_skill", skill_of(STRIKE))
         .await;
     assert_ne!(result["isError"], json!(true), "{result}");
     assert_eq!(

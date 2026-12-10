@@ -1,4 +1,4 @@
-//! The companion site: signed-in users choose which registrations their MCP
+//! The companion site: signed-in users choose which deployments their MCP
 //! clients see, and read how to connect ChatGPT.
 //!
 //! | Route | Signed in | Serves |
@@ -7,15 +7,17 @@
 //! | `GET /auth/login` | no | Redirects to the issuer's sign-in |
 //! | `GET /auth/callback` | no | Finishes the sign-in, then redirects to `/protocols` |
 //! | `POST /auth/logout` | yes | Ends the session, then redirects to `/` |
-//! | `GET /protocols` | yes | Every registration, its status and a toggle |
-//! | `POST /protocols/{slug}` | yes | `enabled=on\|off`: selects or deselects `slug` |
-//! | `GET /connect` | yes | The MCP server URL and the ChatGPT steps |
+//! | `GET /protocols` | yes | Every registration, with a row per eligible deployment: its status and a toggle |
+//! | `POST /protocols/{slug}/{profile}` | yes | `enabled=on\|off`: selects or deselects the deployment |
+//! | `GET /connect` | yes | The MCP server URL, the ChatGPT steps and the enabled deployments |
 //! | `GET /site.css` | no | The one stylesheet |
 //!
 //! Pages are server-rendered [askama] templates without scripts. A signed-in
 //! page without a session redirects to `/`; a revoked user is refused with
 //! `403`. Every form carries the session's CSRF token, and a POST without it
-//! is refused with `403`. Selection changes go through
+//! is refused with `403`. A toggle for an unknown registration, or a profile
+//! that is not one of its eligible deployments, is refused with `404`.
+//! Selection changes go through
 //! [`Store::set_selection`]; the user's MCP client sees them on its next
 //! `tools/list`.
 //!
@@ -156,7 +158,7 @@ impl Site {
             .route("/auth/callback", get(callback))
             .route("/auth/logout", post(logout))
             .route("/protocols", get(protocols))
-            .route("/protocols/{slug}", post(toggle))
+            .route("/protocols/{slug}/{profile}", post(toggle))
             .route("/connect", get(connect))
             .route("/site.css", get(css))
             .with_state(Arc::clone(&self.state))
@@ -205,7 +207,7 @@ struct LandingPage {
 struct ProtocolsPage {
     user: Option<UserView>,
     csrf: String,
-    rows: Vec<ProtocolRow>,
+    groups: Vec<ProtocolGroup>,
 }
 
 #[derive(Template)]
@@ -226,7 +228,18 @@ struct ErrorPage {
     message: String,
 }
 
-/// One registration on the protocols page.
+/// One registration on the protocols page, with its eligible deployments.
+#[derive(Debug, Clone)]
+pub struct ProtocolGroup {
+    /// `scope/name`.
+    pub protocol: String,
+    /// The protocol version.
+    pub version: String,
+    /// One row per eligible deployment, in profile order.
+    pub rows: Vec<ProtocolRow>,
+}
+
+/// One deployment on the protocols page.
 #[derive(Debug, Clone)]
 pub struct ProtocolRow {
     /// The registration slug.
@@ -239,13 +252,13 @@ pub struct ProtocolRow {
     pub network: &'static str,
     /// The deployment profile.
     pub profile: String,
-    /// The registration's current revision.
+    /// The deployment's current revision.
     pub revision: String,
     /// Where the user's selection stands.
     pub status: RowStatus,
 }
 
-/// A registration's status for one user.
+/// A deployment's status for one user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowStatus {
     /// Selected at the current revision: its tools are in scope.
@@ -347,35 +360,45 @@ impl SiteState {
         }
     }
 
-    /// Every registration and where `sub`'s selection of it stands.
-    async fn rows(&self, sub: &str) -> Result<Vec<ProtocolRow>, Response> {
+    /// Every registration with an eligible deployment, and where `sub`'s
+    /// selection of each deployment stands.
+    async fn groups(&self, sub: &str) -> Result<Vec<ProtocolGroup>, Response> {
         let selections = self.store.list_selections(sub).await.map_err(|err| {
             warn!(code = %err.code(), "listing the site user's selections failed: {err}");
             unavailable_page(None)
         })?;
         let statuses: BTreeMap<String, SelectionStatus> = selections
             .iter()
-            .map(|s| (s.slug.clone(), s.status(&self.catalog)))
+            .map(|s| (s.deployment_id(), s.status(&self.catalog)))
             .collect();
         Ok(self
             .catalog
             .iter()
-            .map(|registration| {
+            .filter_map(|registration| {
                 let protocol = &registration.manifest().protocol;
-                let status = match statuses.get(registration.slug()) {
-                    Some(SelectionStatus::Active) => RowStatus::Enabled,
-                    Some(SelectionStatus::UpdateRequired) => RowStatus::UpdateRequired,
-                    Some(SelectionStatus::Removed) | None => RowStatus::Disabled,
-                };
-                ProtocolRow {
-                    slug: registration.slug().to_string(),
-                    protocol: format!("{}/{}", protocol.scope, protocol.name),
+                let name = format!("{}/{}", protocol.scope, protocol.name);
+                let rows: Vec<ProtocolRow> = self
+                    .catalog
+                    .deployments_of(registration.slug())
+                    .map(|deployment| ProtocolRow {
+                        slug: deployment.slug().to_string(),
+                        protocol: name.clone(),
+                        version: protocol.version.clone(),
+                        network: deployment.network().as_str(),
+                        profile: deployment.profile().to_string(),
+                        revision: deployment.revision().to_string(),
+                        status: match statuses.get(&deployment.id()) {
+                            Some(SelectionStatus::Active) => RowStatus::Enabled,
+                            Some(SelectionStatus::UpdateRequired) => RowStatus::UpdateRequired,
+                            Some(SelectionStatus::Removed) | None => RowStatus::Disabled,
+                        },
+                    })
+                    .collect();
+                (!rows.is_empty()).then(|| ProtocolGroup {
+                    protocol: name,
                     version: protocol.version.clone(),
-                    network: registration.network().as_str(),
-                    profile: registration.profile().to_string(),
-                    revision: registration.revision().to_string(),
-                    status,
-                }
+                    rows,
+                })
             })
             .collect())
     }
@@ -566,8 +589,8 @@ async fn protocols(State(site): State<Arc<SiteState>>, headers: HeaderMap) -> Re
         Ok(session) => session,
         Err(response) => return response,
     };
-    let rows = match site.rows(&session.sub).await {
-        Ok(rows) => rows,
+    let groups = match site.groups(&session.sub).await {
+        Ok(groups) => groups,
         Err(response) => return response,
     };
     render(
@@ -575,12 +598,12 @@ async fn protocols(State(site): State<Arc<SiteState>>, headers: HeaderMap) -> Re
         &ProtocolsPage {
             user: Some(UserView::from(&session)),
             csrf: session.csrf.clone(),
-            rows,
+            groups,
         },
     )
 }
 
-/// `POST /protocols/{slug}`.
+/// `POST /protocols/{slug}/{profile}`.
 #[derive(Deserialize)]
 struct ToggleForm {
     #[serde(default)]
@@ -592,7 +615,7 @@ struct ToggleForm {
 async fn toggle(
     State(site): State<Arc<SiteState>>,
     headers: HeaderMap,
-    Path(slug): Path<String>,
+    Path((slug, profile)): Path<(String, String)>,
     Form(form): Form<ToggleForm>,
 ) -> Response {
     let session = match site.require_session(&headers).await {
@@ -603,17 +626,25 @@ async fn toggle(
         return csrf_refused(&session);
     }
     let user = Some(UserView::from(&session));
-    let Some(registration) = site.catalog.get(&slug) else {
+    if site.catalog.get(&slug).is_none() {
         return error_page(
             StatusCode::NOT_FOUND,
             user,
             "Unknown protocol",
             "That protocol is not offered here.",
         );
+    }
+    let Some(deployment) = site.catalog.deployment(&slug, &profile) else {
+        return error_page(
+            StatusCode::NOT_FOUND,
+            user,
+            "Unknown deployment",
+            "That protocol is not offered on that network here.",
+        );
     };
     let select = match form.enabled.as_str() {
         "on" => Select::On {
-            revision: registration.revision(),
+            revision: deployment.revision(),
         },
         "off" => Select::Off,
         _ => {
@@ -625,11 +656,15 @@ async fn toggle(
             );
         }
     };
-    if let Err(err) = site.store.set_selection(&session.sub, &slug, select).await {
+    if let Err(err) = site
+        .store
+        .set_selection(&session.sub, &slug, &profile, select)
+        .await
+    {
         warn!(code = %err.code(), "changing a selection failed: {err}");
         return unavailable_page(user);
     }
-    info!(registration = %slug, enabled = %form.enabled, "selection changed on the site");
+    info!(deployment = %deployment.id(), enabled = %form.enabled, "selection changed on the site");
     see_other("/protocols").into_response()
 }
 
@@ -638,8 +673,8 @@ async fn connect(State(site): State<Arc<SiteState>>, headers: HeaderMap) -> Resp
         Ok(session) => session,
         Err(response) => return response,
     };
-    let rows = match site.rows(&session.sub).await {
-        Ok(rows) => rows,
+    let groups = match site.groups(&session.sub).await {
+        Ok(groups) => groups,
         Err(response) => return response,
     };
     render(
@@ -647,8 +682,9 @@ async fn connect(State(site): State<Arc<SiteState>>, headers: HeaderMap) -> Resp
         &ConnectPage {
             user: Some(UserView::from(&session)),
             mcp_url: site.mcp_url.clone(),
-            enabled: rows
+            enabled: groups
                 .into_iter()
+                .flat_map(|group| group.rows)
                 .filter(|r| r.status == RowStatus::Enabled)
                 .collect(),
             refresh_sentence: REFRESH_SENTENCE,

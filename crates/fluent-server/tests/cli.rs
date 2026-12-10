@@ -165,12 +165,16 @@ fn registrations(dir: &str) -> PathBuf {
         .join(dir)
 }
 
+/// The `[[selections]]` entry of the transfer fixture on preprod.
+const SELECT_TRANSFER: &str =
+    "[[selections]]\nregistration = \"transfer\"\nprofile = \"preprod\"\n";
+
 /// Writes a minimal configuration reading registrations from `dir`.
 fn config_for(name: &str, dir: &Path) -> PathBuf {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.toml"));
     let text = format!(
         "[registrations]\ndir = {}\n\n[networks.preprod]\ntrp_url = \"https://trp.example\"\n\n\
-         [auth]\nmode = \"none\"\n",
+         [auth]\nmode = \"none\"\n\n{SELECT_TRANSFER}",
         toml::Value::String(dir.display().to_string())
     );
     std::fs::write(&path, text).expect("write configuration");
@@ -195,21 +199,19 @@ fn rows<'a>(report: &'a toml::Table, key: &str) -> Vec<&'a toml::Table> {
 }
 
 #[test]
-fn registrations_check_prints_each_registration() {
+fn registrations_check_prints_each_registration_and_its_deployments() {
     let dir = registrations("valid");
     let (output, report) = check_registrations(&config_for("registrations-valid", &dir));
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(!report.contains_key("rejected"), "{report}");
+    assert!(!stderr(&output).contains("warning"), "{}", stderr(&output));
 
     // Digests and revisions computed with sha256sum; see
     // crates/fluent-core/tests/registrations.rs.
     let expected = [
         [
-            ("slug", "strike_staking_mainnet"),
+            ("slug", "strike_staking"),
             ("protocol", "strike-finance/strike-staking:0.1.0"),
-            ("network", "mainnet"),
-            ("profile", "mainnet"),
-            ("revision", "f8c96657cc82"),
             (
                 "tii_digest",
                 "sha256:8da7d6658f6083325a644b7e1c6af6dc57494a7baf1addd7ed624499a2064bd3",
@@ -220,11 +222,8 @@ fn registrations_check_prints_each_registration() {
             ),
         ],
         [
-            ("slug", "transfer_preprod"),
+            ("slug", "transfer"),
             ("protocol", "unknown/unknown:0.0.1"),
-            ("network", "preprod"),
-            ("profile", "preprod"),
-            ("revision", "0032cd059bfb"),
             (
                 "tii_digest",
                 "sha256:8d5d715f300e618373b588af96f0cfb9b0a3904b3a34fc0038f72ebb1695da31",
@@ -235,9 +234,33 @@ fn registrations_check_prints_each_registration() {
             ),
         ],
     ];
+    // Only preprod has a resolver in this configuration.
+    let deployments: [&[(&str, &str, &str)]; 2] = [
+        &[("preprod", "preprod", "3a2c0e197ac3")],
+        &[("preprod", "preprod", "0032cd059bfb")],
+    ];
+    let ineligible: [&[(&str, &str)]; 2] = [
+        &[
+            (
+                "local",
+                "not a deployment profile: only mainnet, preprod and preview are",
+            ),
+            ("mainnet", "the server has no [networks.mainnet] table"),
+            ("preview", "the server has no [networks.preview] table"),
+        ],
+        &[(
+            "local",
+            "not a deployment profile: only mainnet, preprod and preview are",
+        )],
+    ];
     let printed = rows(&report, "registration");
     assert_eq!(printed.len(), expected.len(), "{report}");
-    for (row, fields) in printed.into_iter().zip(expected) {
+    for (((row, fields), deployments), ineligible) in printed
+        .into_iter()
+        .zip(expected)
+        .zip(deployments)
+        .zip(ineligible)
+    {
         for (key, value) in fields {
             assert_eq!(row[key].as_str(), Some(value), "{key} in {row}");
         }
@@ -248,7 +271,43 @@ fn registrations_check_prints_each_registration() {
         );
         // Local bundles carry no registry provenance.
         assert!(!row.contains_key("provenance"), "{row}");
+        let printed: Vec<(&str, &str, &str)> = rows(row, "deployment")
+            .into_iter()
+            .map(|d| {
+                (
+                    d["profile"].as_str().unwrap(),
+                    d["network"].as_str().unwrap(),
+                    d["revision"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(printed, deployments, "{slug}");
+        let printed: Vec<(&str, &str)> = rows(row, "ineligible")
+            .into_iter()
+            .map(|d| {
+                (
+                    d["profile"].as_str().unwrap(),
+                    d["reason"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(printed, ineligible, "{slug}");
     }
+}
+
+#[test]
+fn registrations_check_warns_about_a_registration_without_deployments() {
+    let dir = registrations("no_eligible");
+    let (output, report) = check_registrations(&config_for("registrations-no-eligible", &dir));
+    assert!(output.status.success(), "{}", stderr(&output));
+    let printed = rows(&report, "registration");
+    assert_eq!(printed.len(), 1, "{report}");
+    assert!(!printed[0].contains_key("deployment"), "{report}");
+    assert!(
+        stderr(&output).contains("warning: registration local_only has no eligible deployment"),
+        "{}",
+        stderr(&output)
+    );
 }
 
 #[test]
@@ -258,25 +317,27 @@ fn registrations_check_prints_rejections_and_fails() {
     assert!(!output.status.success());
     assert!(!report.contains_key("registration"), "{report}");
     assert!(
-        stderr(&output).contains("6 of 6 registration bundles rejected"),
+        stderr(&output).contains("4 of 4 registration bundles rejected"),
         "{}",
         stderr(&output)
     );
 
     let expected = [
-        ("local_profile", "registration_unavailable"),
-        ("malformed_tii", "registration_unavailable"),
-        ("missing_profile", "registration_unavailable"),
-        ("old_frontmatter", "registration_unavailable"),
-        ("unknown_dependency", "registration_unavailable"),
-        ("wrong_network", "network_mismatch"),
+        "deployment_table",
+        "malformed_tii",
+        "old_frontmatter",
+        "unknown_dependency",
     ];
     let printed = rows(&report, "rejected");
     assert_eq!(printed.len(), expected.len(), "{report}");
-    for (row, (name, code)) in printed.into_iter().zip(expected) {
+    for (row, name) in printed.into_iter().zip(expected) {
         let bundle = dir.join(name).display().to_string();
         assert_eq!(row["bundle"].as_str(), Some(bundle.as_str()));
-        assert_eq!(row["code"].as_str(), Some(code), "{row}");
+        assert_eq!(
+            row["code"].as_str(),
+            Some("registration_unavailable"),
+            "{row}"
+        );
         assert!(row["message"].as_str().unwrap().contains(&bundle), "{row}");
     }
 }
@@ -312,7 +373,7 @@ fn registrations_check_prints_registry_provenance() {
     if dir.exists() {
         std::fs::remove_dir_all(&dir).unwrap();
     }
-    let transfer = registrations("valid/transfer_preprod");
+    let transfer = registrations("valid/transfer");
     let tii = std::fs::read(transfer.join("protocol.tii")).unwrap();
     let skill = std::fs::read(transfer.join("SKILL.md")).unwrap();
     let source = b"tx transfer() {}\n";
@@ -349,7 +410,7 @@ fn registrations_check_prints_registry_provenance() {
     let bundle = dir.join("transfer");
     std::fs::create_dir_all(&bundle).unwrap();
     let text = std::fs::read_to_string(transfer.join("registration.toml")).unwrap();
-    let text = text.replacen("[skill]\npath = \"SKILL.md\"\n\n", "", 1);
+    let text = text.replacen("[skill]\npath = \"SKILL.md\"\n", "", 1);
     let text = text.replacen(
         "source = \"local\"",
         &format!(
@@ -364,7 +425,8 @@ fn registrations_check_prints_registry_provenance() {
     assert!(output.status.success(), "{}", stderr(&output));
     let printed = rows(&report, "registration");
     assert_eq!(printed.len(), 1, "{report}");
-    assert_eq!(printed[0]["revision"].as_str(), Some("0032cd059bfb"));
+    let deployment = rows(printed[0], "deployment");
+    assert_eq!(deployment[0]["revision"].as_str(), Some("0032cd059bfb"));
     let provenance = printed[0]["provenance"]
         .as_table()
         .expect("a provenance table");
@@ -394,8 +456,13 @@ fn transfer_args() -> serde_json::Value {
     })
 }
 
-/// Runs `fluent prepare` for `transfer_preprod` with the given arguments text.
-fn prepare(config: &Path, registration: &str, args: &str) -> (Output, serde_json::Value) {
+/// Runs `fluent prepare` for transaction `transfer` of deployment
+/// `registration`/`profile` with the given arguments text.
+fn prepare(
+    config: &Path,
+    (registration, profile): (&str, &str),
+    args: &str,
+) -> (Output, serde_json::Value) {
     let output = fluent(
         &[
             "prepare",
@@ -403,6 +470,8 @@ fn prepare(config: &Path, registration: &str, args: &str) -> (Output, serde_json
             config.to_str().expect("a UTF-8 path"),
             "--registration",
             registration,
+            "--profile",
+            profile,
             "--tx",
             "transfer",
             "--args",
@@ -439,7 +508,8 @@ async fn prepare_prints_the_envelope() {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("prepare-envelope.toml");
     let text = format!(
         "[registrations]\ndir = {}\n\n[networks.preprod]\ntrp_url = \"{}\"\n\n\
-         [auth]\nmode = \"none\"\n",
+         [auth]\nmode = \"none\"\n\n\
+         [[selections]]\nregistration = \"strike_staking\"\nprofile = \"preprod\"\n",
         toml::Value::String(registrations("valid").display().to_string()),
         server.uri()
     );
@@ -447,7 +517,8 @@ async fn prepare_prints_the_envelope() {
 
     let args = transfer_args().to_string();
     let (output, envelope) =
-        tokio::task::spawn_blocking(move || prepare(&path, "transfer_preprod", &args))
+        // `[[selections]]` names another deployment: prepare ignores it.
+        tokio::task::spawn_blocking(move || prepare(&path, ("transfer", "preprod"), &args))
             .await
             .unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
@@ -455,10 +526,8 @@ async fn prepare_prints_the_envelope() {
     assert_eq!(envelope["signed"], false);
     assert_eq!(envelope["submitted"], false);
     assert_eq!(envelope["tx_hash"], hash);
-    assert_eq!(
-        envelope["protocol"]["registration_slug"],
-        "transfer_preprod"
-    );
+    assert_eq!(envelope["protocol"]["registration_slug"], "transfer");
+    assert_eq!(envelope["protocol"]["profile"], "preprod");
     assert_eq!(envelope["summary"]["outputs"][0]["address"], RECEIVER);
     assert_eq!(envelope["summary"]["outputs"][0]["lovelace"], 3_000_000);
 }
@@ -470,7 +539,7 @@ fn prepare_prints_errors_as_json_and_fails() {
 
     let mut args = transfer_args();
     args["tax"] = serde_json::json!(1);
-    let (output, printed) = prepare(&config, "transfer_preprod", &args.to_string());
+    let (output, printed) = prepare(&config, ("transfer", "preprod"), &args.to_string());
     assert!(!output.status.success());
     assert_eq!(printed["error"]["code"], "invalid_arguments");
     assert_eq!(
@@ -482,11 +551,21 @@ fn prepare_prints_errors_as_json_and_fails() {
         serde_json::json!([{ "path": "/tax", "message": "deployment-bound value cannot be overridden" }])
     );
 
-    let (output, printed) = prepare(&config, "nothing_here", &transfer_args().to_string());
-    assert!(!output.status.success());
-    assert_eq!(printed["error"]["code"], "unknown_protocol");
+    for deployment in [
+        ("nothing_here", "preprod"),
+        ("transfer", "local"),
+        ("strike_staking", "mainnet"),
+    ] {
+        let (output, printed) = prepare(&config, deployment, &transfer_args().to_string());
+        assert!(!output.status.success());
+        assert_eq!(printed["error"]["code"], "unknown_protocol");
+        assert_eq!(
+            printed["error"]["details"]["protocol"],
+            format!("{}/{}", deployment.0, deployment.1)
+        );
+    }
 
-    let (output, printed) = prepare(&config, "transfer_preprod", "{\"quantity\": 12345");
+    let (output, printed) = prepare(&config, ("transfer", "preprod"), "{\"quantity\": 12345");
     assert!(!output.status.success());
     assert_eq!(printed["error"]["code"], "invalid_arguments");
     let message = printed["error"]["message"].as_str().unwrap();
@@ -505,7 +584,8 @@ fn http_config(name: &str, listen: &str, auth: &str) -> PathBuf {
         .join("../fluent-core/tests/fixtures/registrations/valid");
     let text = format!(
         "[server]\nlisten = \"{listen}\"\n\n[registrations]\ndir = {}\n\n\
-         [networks.preprod]\ntrp_url = \"http://127.0.0.1:9\"\n\n[auth]\n{auth}\n",
+         [networks.preprod]\ntrp_url = \"http://127.0.0.1:9\"\n\n[auth]\n{auth}\n\n\
+         {SELECT_TRANSFER}",
         toml::Value::String(dir.display().to_string())
     );
     std::fs::write(&path, text).expect("write configuration");
@@ -524,6 +604,33 @@ fn serve_requires_exactly_one_transport() {
         assert!(!output.status.success(), "{args:?}");
         assert!(stderr(&output).contains("--stdio"), "{}", stderr(&output));
     }
+}
+
+#[test]
+fn serve_refuses_a_selection_that_names_no_eligible_deployment() {
+    let config = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("serve-ineligible.toml");
+    let dir = registrations("valid");
+    let text = format!(
+        "[registrations]\ndir = {}\n\n[networks.preprod]\ntrp_url = \"http://127.0.0.1:9\"\n\n\
+         [auth]\nmode = \"none\"\n\n\
+         [[selections]]\nregistration = \"transfer\"\nprofile = \"mainnet\"\n",
+        toml::Value::String(dir.display().to_string())
+    );
+    std::fs::write(&config, text).expect("write configuration");
+    let output = fluent(
+        &["serve", "--stdio", "--config", config.to_str().unwrap()],
+        &[],
+    );
+    assert!(!output.status.success());
+    let err = stderr(&output);
+    assert!(
+        err.contains("registration transfer/mainnet is unavailable"),
+        "{err}"
+    );
+    assert!(
+        err.contains("eligible: strike_staking/preprod, transfer/preprod"),
+        "{err}"
+    );
 }
 
 #[test]
@@ -680,7 +787,7 @@ fn admin_config(dir: &Path, extra: &str) -> PathBuf {
         format!(
             "[registrations]\ndir = {}\n\n\
              [networks.preprod]\ntrp_url = \"http://127.0.0.1:9\"\n\n\
-             [auth]\nmode = \"none\"\n\n{extra}",
+             [auth]\nmode = \"none\"\n\n{SELECT_TRANSFER}\n{extra}",
             toml_string(dir)
         ),
     )

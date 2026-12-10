@@ -36,7 +36,7 @@ pub const SCRIPT_LOG_LINES: usize = 20;
 /// Where the failing resolution was sent.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Resolution<'a> {
-    /// The registration slug.
+    /// The deployment id, `{slug}/{profile}`.
     pub registration: &'a str,
     /// The network whose resolver was called.
     pub network: &'a str,

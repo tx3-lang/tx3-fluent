@@ -29,7 +29,7 @@ Transaction tools (every tool except `fluent_get_skill` and
    with `details.reason = "server_busy"`. Clients may retry it.
 
 A call counts against the quota once it passes the scope check (a tool of a
-registration the user has not selected fails first, as
+deployment the user has not selected fails first, as
 `registration_unavailable`, and is not counted). It counts whatever happens
 next, including when the gate turns it away as busy; only the rejected call
 itself is not counted.
@@ -52,7 +52,8 @@ proxy on the same host does not publish the metrics. On Kubernetes, set
 | `fluent_inflight_resolutions` | gauge | | Preparations holding a slot right now. |
 | `process_cpu_seconds_total`, `process_resident_memory_bytes`, `process_virtual_memory_bytes`, `process_threads`, `process_open_fds`, … | | | The server process, measured on each scrape. |
 
-Labels hold catalog identifiers and error codes only, so the number of series
+`registration` is the deployment id, `{slug}/{profile}`, for example
+`transfer/preprod`. Labels hold catalog identifiers and error codes only, so the number of series
 grows with the catalog, not with traffic. No series carries a user, an
 address or an argument.
 
@@ -62,7 +63,7 @@ Useful queries:
 # Success rate over five minutes.
 sum(rate(fluent_prepare_total{outcome="ok"}[5m])) / sum(rate(fluent_prepare_total[5m]))
 
-# p95 latency of successful calls, per registration.
+# p95 latency of successful calls, per deployment.
 histogram_quantile(0.95,
   sum by (registration, le) (rate(fluent_prepare_duration_seconds_bucket{outcome="ok"}[5m])))
 
@@ -158,7 +159,7 @@ a tool the catalog does not have. They carry:
 | --- | --- |
 | `tool` | The tool name. |
 | `sub_hash` | The first 12 hex digits of the SHA-256 of the principal's `sub`, when there is a principal. Enough to follow one user; not their identity. |
-| `registration`, `tx` | The registration slug and transaction name, for transaction tools. |
+| `registration`, `tx` | The deployment id (`{slug}/{profile}`) and transaction name, for transaction tools. |
 | `arguments` | The argument **names**, comma-separated. |
 | `outcome`, `code` | `ok`, the error code, or `unknown_tool`. |
 | `duration_ms` | The call's duration, limits included. |
@@ -183,7 +184,7 @@ Never logged, at any level:
 Errors returned to callers follow the same rule: their `details` hold
 identifiers, argument names, limits and counts only.
 
-Logged: the principal's `sub_hash`; registration slugs, transaction names
+Logged: the principal's `sub_hash`; deployment ids, transaction names
 and networks; error codes and messages; resolver HTTP statuses; transaction
 hashes of prepared transactions at `debug`; startup configuration without
 secrets; and lifecycle events such as the server starting and stopping.

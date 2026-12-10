@@ -10,15 +10,16 @@
 //!
 //! The call prepares a transaction against a `wiremock` TRP resolver that
 //! replays a recorded `trp.resolve` response from
-//! `fluent-core/tests/fixtures/trp/{slug}.json`:
+//! `fluent-core/tests/fixtures/trp/{slug}_{profile}.json`:
 //!
-//! | Bundle | Recorded transaction |
+//! | Deployment | Recorded transaction |
 //! | --- | --- |
-//! | `transfer_preprod` | `b2698db1…8f73`, the preprod transfer in `tx/transfer-preprod.hex` |
-//! | `strike_staking_mainnet` | `22d2ae9c…4875`, a mainnet Strike `withdraw_stake`, CBOR from Koios `tx_cbor` (also `tx/strike-withdraw-mainnet.hex`) |
+//! | `transfer/preprod` | `b2698db1…8f73`, the preprod transfer in `tx/transfer-preprod.hex` |
+//! | `strike_staking/mainnet` | `22d2ae9c…4875`, a mainnet Strike `withdraw_stake`, CBOR from Koios `tx_cbor` (also `tx/strike-withdraw-mainnet.hex`) |
 //!
-//! Both bundles are run as the loader fixtures in
-//! `registrations/valid/`, and `transfer_preprod` also as the reviewed hosted
+//! Self-hosted modes select the deployment with `[[selections]]`; the hosted
+//! mode selects it in the store. Both bundles are run as the loader fixtures in
+//! `registrations/valid/`, and `transfer` also as the reviewed hosted
 //! bundle in `deploy/hosted/registrations/` (`open-tx3/transfer`), whose
 //! pinned registry artifact is served offline from `fixtures/registry/`.
 //! Strike has no hosted bundle yet: `open-tx3/strike-staking:0.2.0` is not
@@ -37,6 +38,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use common::{PUBLIC_URL, claims, fixtures, initialize, jwks, keys, list_tools, oidc_auth};
+use fluent_core::registration::deployment_id;
 use fluent_core::registration::load_dir;
 use fluent_server::store::{Select, Store};
 use serde_json::{Value, json};
@@ -68,6 +70,8 @@ enum Bundle {
 struct Case {
     bundle: Bundle,
     slug: &'static str,
+    /// The TII profile of the deployment, which is also its network.
+    profile: &'static str,
     /// The protocol scope the bundle declares.
     scope: &'static str,
     network: &'static str,
@@ -79,7 +83,8 @@ struct Case {
 fn transfer() -> Case {
     Case {
         bundle: Bundle::Fixture,
-        slug: "transfer_preprod",
+        slug: "transfer",
+        profile: "preprod",
         scope: "unknown",
         network: "preprod",
         tool: "transfer_preprod_transfer",
@@ -94,7 +99,8 @@ fn strike() -> Case {
     Case {
         bundle: Bundle::Fixture,
         scope: "strike-finance",
-        slug: "strike_staking_mainnet",
+        slug: "strike_staking",
+        profile: "mainnet",
         network: "mainnet",
         tool: "strike_staking_mainnet_withdraw_stake",
         arguments: json!({
@@ -132,8 +138,9 @@ fn call_message(case: &Case) -> Value {
 
 /// A resolver answering `trp.resolve` with the case's recorded response.
 async fn resolver(case: &Case) -> MockServer {
-    let recorded = std::fs::read(fixtures().join(format!("trp/{}.json", case.slug)))
-        .expect("the recorded TRP response");
+    let recorded =
+        std::fs::read(fixtures().join(format!("trp/{}_{}.json", case.slug, case.profile)))
+            .expect("the recorded TRP response");
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(body_partial_json(json!({ "method": "trp.resolve" })))
@@ -463,8 +470,11 @@ async fn over_token(scratch: &Scratch, case: &Case, trp_url: &str) -> Exchange {
         "token.toml",
         case,
         trp_url,
-        "[server]\nlisten = \"127.0.0.1:0\"\n\n\
-         [auth]\nmode = \"token\"\ntoken_env = \"FLUENT_API_TOKEN\"\n",
+        &format!(
+            "[server]\nlisten = \"127.0.0.1:0\"\n\n\
+             [auth]\nmode = \"token\"\ntoken_env = \"FLUENT_API_TOKEN\"\n\n{}",
+            selection(case)
+        ),
     );
     let (fluent, url) =
         blocking(move || Fluent::http(&config, &[("FLUENT_API_TOKEN", API_TOKEN)])).await;
@@ -492,8 +502,8 @@ async fn over_oidc(scratch: &Scratch, case: &Case, trp_url: &str) -> Exchange {
         .expect("load the bundle");
     let revision = registrations
         .catalog
-        .get(case.slug)
-        .expect("the bundle's registration")
+        .deployment(case.slug, case.profile)
+        .expect("the bundle's deployment")
         .revision()
         .to_string();
     let store = Store::open(&store_path).await.expect("open the store");
@@ -501,6 +511,7 @@ async fn over_oidc(scratch: &Scratch, case: &Case, trp_url: &str) -> Exchange {
         .set_selection(
             SELECTED_USER,
             case.slug,
+            case.profile,
             Select::On {
                 revision: &revision,
             },
@@ -557,6 +568,14 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) 
         .expect("blocking task")
 }
 
+/// The `[[selections]]` entry of the case's deployment.
+fn selection(case: &Case) -> String {
+    format!(
+        "[[selections]]\nregistration = \"{}\"\nprofile = \"{}\"\n",
+        case.slug, case.profile
+    )
+}
+
 /// Runs the three modes over `case` and compares them.
 async fn check_parity(case: Case) {
     let trp = resolver(&case).await;
@@ -564,7 +583,12 @@ async fn check_parity(case: Case) {
     let registry = registry().await;
     let scratch = Scratch::new(&case, &registry.uri());
 
-    let stdio_config = scratch.config("stdio.toml", &case, &trp_url, "[auth]\nmode = \"none\"\n");
+    let stdio_config = scratch.config(
+        "stdio.toml",
+        &case,
+        &trp_url,
+        &format!("[auth]\nmode = \"none\"\n\n{}", selection(&case)),
+    );
     let stdio = {
         let case = case.clone();
         blocking(move || over_stdio(&stdio_config, &case)).await
@@ -588,18 +612,21 @@ async fn check_parity(case: Case) {
     assert_eq!(envelope["tx_hash"], case.tx_hash);
     assert_eq!(envelope["network"], case.network);
     assert_eq!(envelope["protocol"]["registration_slug"], case.slug);
+    assert_eq!(envelope["protocol"]["profile"], case.profile);
     assert_eq!(envelope["protocol"]["scope"], case.scope);
 
     for (mode, exchange) in [("HTTP token", &token), ("HTTP oidc", &oidc)] {
         assert_eq!(
-            exchange.list, stdio.list,
+            exchange.list,
+            stdio.list,
             "{}: tools/list differs from stdio in {mode} mode",
-            case.slug
+            deployment_id(case.slug, case.profile)
         );
         assert_eq!(
-            exchange.call, stdio.call,
+            exchange.call,
+            stdio.call,
             "{}: tools/call differs from stdio in {mode} mode",
-            case.slug
+            deployment_id(case.slug, case.profile)
         );
     }
     let resolved = trp.received_requests().await.expect("recorded requests");

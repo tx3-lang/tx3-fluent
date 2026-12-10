@@ -129,7 +129,7 @@ async fn tool_calls_are_traced_without_values_or_credentials() {
     let span = &finished[0]["span"];
     assert_eq!(span["name"], "tool_call", "{span}");
     assert_eq!(span["tool"], TRANSFER_TOOL);
-    assert_eq!(span["registration"], "transfer_preprod");
+    assert_eq!(span["registration"], "transfer/preprod");
     assert_eq!(span["tx"], "transfer");
     assert_eq!(span["sub_hash"], sub_hash(SUBJECT));
     let arguments = span["arguments"].as_str().expect("argument names");

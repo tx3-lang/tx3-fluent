@@ -37,8 +37,7 @@ fn transfer_hex() -> String {
         .to_string()
 }
 
-/// The valid fixture registrations: `transfer_preprod` and
-/// `strike_staking_mainnet`.
+/// The valid fixture registrations: `transfer` and `strike_staking`.
 async fn catalog() -> Catalog {
     let loaded = load_dir(fixture("registrations/valid"))
         .await
@@ -65,6 +64,10 @@ fn config(trp_url: &str, api_key: Option<&str>) -> Config {
 
         [auth]
         mode = "none"
+
+        [[selections]]
+        registration = "transfer"
+        profile = "preprod"
         "#
     );
     let env: Vec<(&str, &str)> = api_key
@@ -80,7 +83,8 @@ async fn engine(server: &MockServer) -> Engine {
 
 fn transfer(args: Value) -> PrepareRequest {
     PrepareRequest {
-        registration: "transfer_preprod".into(),
+        registration: "transfer".into(),
+        profile: "preprod".into(),
         tx: "transfer".into(),
         args,
     }
@@ -157,16 +161,21 @@ async fn prepares_a_transfer_from_the_resolver_envelope() {
     .await;
 
     let prepared = prepare_against(&server).await.unwrap();
-    let registration = catalog().await.get("transfer_preprod").unwrap().clone();
+    let catalog = catalog().await;
+    let deployment = catalog.deployment("transfer", "preprod").unwrap();
     assert_eq!(prepared.protocol.scope, "unknown");
     assert_eq!(prepared.protocol.name, "unknown");
     assert_eq!(prepared.protocol.version, "0.0.1");
-    assert_eq!(prepared.protocol.registration_slug, "transfer_preprod");
+    assert_eq!(prepared.protocol.registration_slug, "transfer");
+    assert_eq!(prepared.protocol.profile, "preprod");
     assert_eq!(
         prepared.protocol.registration_revision,
-        registration.revision()
+        deployment.revision()
     );
-    assert_eq!(prepared.protocol.tii_digest, registration.tii_digest());
+    assert_eq!(
+        prepared.protocol.tii_digest,
+        deployment.registration().tii_digest()
+    );
     assert_eq!(prepared.transaction, "transfer");
     assert_eq!(prepared.network, "preprod");
     assert_eq!(prepared.tx_hash, TRANSFER_HASH);
@@ -291,7 +300,7 @@ async fn unsupported_tir_is_registration_unavailable() {
     let err = fails_with(&server, ErrorCode::RegistrationUnavailable).await;
     assert_eq!(
         err.message(),
-        "registration transfer_preprod is unavailable: the resolver does not support TIR \
+        "registration transfer/preprod is unavailable: the resolver does not support TIR \
          version v1beta0; it expects v1beta1"
     );
 }
@@ -353,7 +362,8 @@ async fn unknown_transactions_are_rejected_before_resolving() {
     let err = engine(&server)
         .await
         .prepare(PrepareRequest {
-            registration: "transfer_preprod".into(),
+            registration: "transfer".into(),
+            profile: "preprod".into(),
             tx: "swap".into(),
             args: transfer_args(),
         })
@@ -362,7 +372,7 @@ async fn unknown_transactions_are_rejected_before_resolving() {
     assert_eq!(err.code(), ErrorCode::UnknownTransaction);
     assert_eq!(
         err.details(),
-        Some(json!({ "protocol": "transfer_preprod", "transaction": "swap" }))
+        Some(json!({ "protocol": "transfer/preprod", "transaction": "swap" }))
     );
     assert!(requests(&server).await.is_empty());
 }
@@ -433,6 +443,7 @@ async fn unknown_registrations_are_unknown_protocols() {
         .await
         .prepare(PrepareRequest {
             registration: "nothing_here".into(),
+            profile: "preprod".into(),
             tx: "transfer".into(),
             args: transfer_args(),
         })
@@ -442,20 +453,25 @@ async fn unknown_registrations_are_unknown_protocols() {
 }
 
 #[tokio::test]
-async fn registrations_on_unserved_networks_are_network_mismatches() {
+async fn profiles_that_are_not_eligible_deployments_are_unknown_protocols() {
     let server = MockServer::start().await;
-    let err = engine(&server)
-        .await
-        .prepare(PrepareRequest {
-            registration: "strike_staking_mainnet".into(),
-            tx: "stake".into(),
-            args: json!({}),
-        })
-        .await
-        .unwrap_err();
-    assert_eq!(err.code(), ErrorCode::NetworkMismatch);
-    assert_eq!(
-        err.details(),
-        Some(json!({ "requested": "mainnet", "available": ["preprod"] }))
-    );
+    let engine = engine(&server).await;
+    // `local` is no deployment profile; mainnet has no resolver here.
+    for (slug, profile) in [("transfer", "local"), ("strike_staking", "mainnet")] {
+        let err = engine
+            .prepare(PrepareRequest {
+                registration: slug.into(),
+                profile: profile.into(),
+                tx: "stake".into(),
+                args: json!({}),
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), ErrorCode::UnknownProtocol);
+        assert_eq!(
+            err.details(),
+            Some(json!({ "protocol": format!("{slug}/{profile}") }))
+        );
+    }
+    assert!(requests(&server).await.is_empty());
 }

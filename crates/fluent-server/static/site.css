@@ -166,6 +166,7 @@ table.protocols {
   vertical-align: middle;
 }
 .protocols th { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.protocols tr.registration th { font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--text); padding-top: 1rem; }
 .protocols tr:last-child td { border-bottom: 0; }
 .protocols .toggle-forms { display: flex; gap: 0.5rem; justify-content: flex-end; }
 .protocols .toggle-forms form { margin: 0; }

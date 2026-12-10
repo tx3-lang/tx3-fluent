@@ -14,8 +14,9 @@
 //! A result carries the JSON value both as `structuredContent` and as one
 //! text content. A [`FluentError`] is a tool result with `isError: true` and
 //! the text `{"error": {code, message, details}}`, never a JSON-RPC error; only
-//! a tool name no registration defines is a protocol error. A transaction tool
-//! outside the request's scope fails as `registration_unavailable`, and every
+//! a tool name no deployment defines is a protocol error. A transaction tool
+//! of a deployment outside the request's scope fails as
+//! `registration_unavailable`, and every
 //! call whose scope refuses it fails as `unauthorized`. The server never
 //! announces a change to the tool list (`list_changed: false`): a changed
 //! selection shows on the client's next `tools/list`.
@@ -28,8 +29,8 @@
 //! Transaction tools run under the handler's [`Limits`]: the request
 //! principal's daily quota, the server-wide concurrency gate and the global
 //! cutoff. Each tool call is traced in a `tool_call` span carrying the tool,
-//! `sub_hash` (a SHA-256 prefix of the principal's `sub`), `registration`,
-//! `tx`, the argument *names*, `outcome` (`ok` or the error code) and
+//! `sub_hash` (a SHA-256 prefix of the principal's `sub`), `registration`
+//! (the deployment id), `tx`, the argument *names*, `outcome` (`ok` or the error code) and
 //! `duration_ms`; never an argument value. A call to a tool the catalog does
 //! not have is logged with outcome `unknown_tool`. Transaction tool calls are
 //! also [measured](crate::metrics).
@@ -45,7 +46,8 @@ use std::time::Instant;
 use fluent_core::catalog::{
     self, GET_SKILL_TOOL, INSPECT_ADDRESS_TOOL, SkillResult, ToolDescriptor,
 };
-use fluent_core::{Catalog, Engine, FluentError, PrepareRequest, Registration, address};
+use fluent_core::config::SelectionConfig;
+use fluent_core::{Catalog, Deployment, Engine, FluentError, PrepareRequest, address};
 use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
 use rmcp::model::{
@@ -77,14 +79,15 @@ pub const INSTRUCTIONS: &str = "Tx3 Fluent prepares UNSIGNED Cardano transaction
     networks. Tools never sign, submit, or move funds; the user must review and sign in their \
     wallet. If a required value is unavailable, say so instead of guessing.";
 
-/// Selects the registrations one request can see. Transaction tools of any
-/// other registration are neither listed nor callable, and
-/// `fluent_get_skill` does not find their skills.
+/// Selects the deployments one request can see. Transaction tools of any
+/// other deployment are neither listed nor callable, and `fluent_get_skill`
+/// neither finds a registration none of whose deployments is visible nor
+/// describes the others.
 pub trait ToolScope: Send + Sync + 'static {
-    /// The slugs of the visible registrations, asked on every request; fails
-    /// as [`FluentError::Unauthorized`] when the principal may see and call
-    /// nothing.
-    fn visible_slugs(&self) -> BoxFuture<'_, Result<Vec<String>, FluentError>>;
+    /// The ids (`{slug}/{profile}`) of the visible deployments, asked on
+    /// every request; fails as [`FluentError::Unauthorized`] when the
+    /// principal may see and call nothing.
+    fn visible_deployments(&self) -> BoxFuture<'_, Result<Vec<String>, FluentError>>;
 }
 
 /// Chooses each request's [`ToolScope`] from the principal that made it.
@@ -97,29 +100,64 @@ pub trait Scoping: Send + Sync + 'static {
     ) -> BoxFuture<'a, Result<Arc<dyn ToolScope>, FluentError>>;
 }
 
-/// Every loaded registration, for every request: the scope of a self-hosted
-/// server.
+/// The deployments `[[selections]]` lists, for every request: the scope of a
+/// server without a user store.
 #[derive(Debug, Clone)]
-pub struct AllRegistrations {
-    slugs: Arc<[String]>,
+pub struct ConfiguredSelections {
+    ids: Arc<[String]>,
 }
 
-impl AllRegistrations {
-    /// Sees every registration in `catalog`.
-    pub fn new(catalog: &Catalog) -> AllRegistrations {
-        AllRegistrations {
-            slugs: catalog.iter().map(|r| r.slug().to_string()).collect(),
+impl ConfiguredSelections {
+    /// Sees the deployments `selections` name in `catalog`.
+    ///
+    /// Fails as [`FluentError::RegistrationUnavailable`] when an entry names no
+    /// eligible deployment, listing the eligible ones; the server does not
+    /// start.
+    pub fn new(
+        selections: &[SelectionConfig],
+        catalog: &Catalog,
+    ) -> Result<ConfiguredSelections, FluentError> {
+        let mut ids: Vec<String> = Vec::new();
+        for selection in selections {
+            let Some(deployment) = catalog.deployment(&selection.registration, &selection.profile)
+            else {
+                let eligible: Vec<String> = catalog.deployments().map(Deployment::id).collect();
+                return Err(FluentError::RegistrationUnavailable {
+                    registration: format!("{}/{}", selection.registration, selection.profile),
+                    reason: format!(
+                        "[[selections]] names no eligible deployment; eligible: {}",
+                        if eligible.is_empty() {
+                            "none".to_string()
+                        } else {
+                            eligible.join(", ")
+                        }
+                    ),
+                });
+            };
+            let id = deployment.id();
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        Ok(ConfiguredSelections { ids: ids.into() })
+    }
+
+    /// Sees every eligible deployment in `catalog`, as tests and tools that
+    /// need no selection do.
+    pub fn all(catalog: &Catalog) -> ConfiguredSelections {
+        ConfiguredSelections {
+            ids: catalog.deployments().map(Deployment::id).collect(),
         }
     }
 }
 
-impl ToolScope for AllRegistrations {
-    fn visible_slugs(&self) -> BoxFuture<'_, Result<Vec<String>, FluentError>> {
-        std::future::ready(Ok(self.slugs.to_vec())).boxed()
+impl ToolScope for ConfiguredSelections {
+    fn visible_deployments(&self) -> BoxFuture<'_, Result<Vec<String>, FluentError>> {
+        std::future::ready(Ok(self.ids.to_vec())).boxed()
     }
 }
 
-impl Scoping for AllRegistrations {
+impl Scoping for ConfiguredSelections {
     fn scope_for<'a>(
         &'a self,
         _principal: Option<&'a Principal>,
@@ -217,19 +255,20 @@ impl FluentHandler {
         &self.tools
     }
 
-    /// The slugs this handler's scope shows; nothing before its request.
-    async fn visible_slugs(&self) -> Result<Vec<String>, FluentError> {
+    /// The deployment ids this handler's scope shows; nothing before its
+    /// request.
+    async fn visible_deployments(&self) -> Result<Vec<String>, FluentError> {
         match self.scope.get() {
-            Some(scope) => scope.visible_slugs().await,
+            Some(scope) => scope.visible_deployments().await,
             None => Err(FluentError::Unauthorized),
         }
     }
 
     /// The tools this handler's principal can see: the fixed tools, then the
-    /// transaction tools of the visible registrations. Nothing when the scope
+    /// transaction tools of the visible deployments. Nothing when the scope
     /// refuses the principal.
     pub async fn visible_tools(&self) -> Result<Vec<&ToolDescriptor>, FluentError> {
-        let visible = match self.visible_slugs().await {
+        let visible = match self.visible_deployments().await {
             Ok(visible) => visible,
             Err(FluentError::Unauthorized) => return Ok(Vec::new()),
             Err(err) => return Err(err),
@@ -237,14 +276,14 @@ impl FluentHandler {
         Ok(self
             .tools
             .iter()
-            .filter(|tool| match &tool.registration_slug {
+            .filter(|tool| match tool.deployment_id() {
                 None => true,
-                Some(slug) => visible.contains(slug),
+                Some(id) => visible.contains(&id),
             })
             .collect())
     }
 
-    /// Calls tool `name`; `None` when no registration defines it. A tool
+    /// Calls tool `name`; `None` when no deployment defines it. A tool
     /// outside the request's scope fails as
     /// [`FluentError::RegistrationUnavailable`]; a transaction tool runs
     /// under the handler's [`Limits`], counted against the request's
@@ -255,24 +294,25 @@ impl FluentHandler {
         args: Map<String, Value>,
     ) -> Option<Result<Value, FluentError>> {
         let tool = self.tools.iter().find(|t| t.name == name)?;
-        let visible = match self.visible_slugs().await {
+        let visible = match self.visible_deployments().await {
             Ok(visible) => visible,
             Err(err) => return Some(Err(err)),
         };
-        if let Some(slug) = &tool.registration_slug
-            && !visible.contains(slug)
+        if let Some(id) = tool.deployment_id()
+            && !visible.contains(&id)
         {
             return Some(Err(FluentError::RegistrationUnavailable {
-                registration: slug.clone(),
+                registration: id,
                 reason: "it is not selected for this account, or changed since it was \
                          selected; select it again"
                     .to_string(),
             }));
         }
-        let result = match (&tool.registration_slug, &tool.tx_name) {
-            (Some(slug), Some(tx)) => {
+        let result = match (&tool.registration_slug, &tool.profile, &tool.tx_name) {
+            (Some(slug), Some(profile), Some(tx)) => {
                 let preparation = self.engine.prepare(PrepareRequest {
                     registration: slug.clone(),
+                    profile: profile.clone(),
                     tx: tx.clone(),
                     args: Value::Object(args),
                 });
@@ -290,19 +330,26 @@ impl FluentHandler {
         Some(result)
     }
 
-    /// The skill of the visible registration `protocol` names: a slug, or a
-    /// `scope/name` that exactly one visible registration serves.
+    /// The skill of the registration `protocol` names, a slug or a
+    /// `scope/name` that exactly one registration with a visible deployment
+    /// serves, describing its visible deployments.
     fn skill(&self, protocol: &str, visible: &[String]) -> Result<SkillResult, FluentError> {
-        let registrations: Vec<&Arc<Registration>> = self
+        let visible_of = |slug: &str| -> Vec<&Deployment> {
+            self.catalog
+                .deployments_of(slug)
+                .filter(|d| visible.contains(&d.id()))
+                .collect()
+        };
+        let registrations: Vec<_> = self
             .catalog
             .iter()
-            .filter(|r| visible.iter().any(|slug| slug == r.slug()))
+            .filter(|r| !visible_of(r.slug()).is_empty())
             .collect();
 
         if let Some(registration) = registrations.iter().find(|r| r.slug() == protocol) {
-            return catalog::skill_result(registration);
+            return catalog::skill_result(registration, &visible_of(registration.slug()));
         }
-        let matching: Vec<&&Arc<Registration>> = registrations
+        let matching: Vec<_> = registrations
             .iter()
             .filter(|r| {
                 let p = &r.manifest().protocol;
@@ -313,7 +360,7 @@ impl FluentHandler {
             [] => Err(FluentError::UnknownProtocol {
                 protocol: protocol.to_string(),
             }),
-            [registration] => catalog::skill_result(registration),
+            [registration] => catalog::skill_result(registration, &visible_of(registration.slug())),
             several => Err(FluentError::InvalidArguments {
                 reason: format!(
                     "protocol {protocol} has several registrations; name one by slug: {}",
@@ -392,7 +439,7 @@ impl ServerHandler for FluentHandler {
         let args = request.arguments.unwrap_or_default();
         let descriptor = self.tools.iter().find(|t| t.name == name);
         let (registration, tx) = descriptor
-            .map(|d| (d.registration_slug.as_deref(), d.tx_name.as_deref()))
+            .map(|d| (d.deployment_id(), d.tx_name.as_deref()))
             .unwrap_or_default();
         // Identifiers and argument names only: never an argument value.
         let span = info_span!(
@@ -408,8 +455,8 @@ impl ServerHandler for FluentHandler {
         if let Some(principal) = self.principal() {
             span.record("sub_hash", sub_hash(&principal.sub));
         }
-        if let (Some(registration), Some(tx)) = (registration, tx) {
-            span.record("registration", registration);
+        if let (Some(registration), Some(tx)) = (&registration, tx) {
+            span.record("registration", registration.as_str());
             span.record("tx", tx);
         }
 
@@ -432,7 +479,7 @@ impl ServerHandler for FluentHandler {
         let duration_ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
         span.record("outcome", outcome);
         span.record("duration_ms", duration_ms);
-        if let (Some(registration), Some(tx)) = (registration, tx) {
+        if let (Some(registration), Some(tx)) = (&registration, tx) {
             metrics::prepared(registration, tx, outcome, elapsed);
         }
         let result = span.in_scope(|| match result {

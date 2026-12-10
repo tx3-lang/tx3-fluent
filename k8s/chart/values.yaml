@@ -31,7 +31,7 @@ config: ""
 # configuration: supply each file with --set-file so the reviewed file is what
 # ships, for example
 #
-#   --set-file registrations.transfer_preprod.registration=…/registration.toml
+#   --set-file registrations.transfer.registration=…/registration.toml
 #
 # Each bundle is `registration.toml`, plus an optional `skill`. Registry-sourced
 # bundles carry neither a TII nor a skill: the server fetches the artifact by
@@ -52,7 +52,7 @@ existingSecret: ""
 # name a real configuration key, or the server refuses to start.
 env: {}
 
-# The SQLite store (users, selections, quota counts). Point `[store]
+# The SQLite store (users, deployment selections, quota counts). Point `[store]
 # sqlite_path` into mountPath. Losing it resets every user's selections, so a
 # helm uninstall keeps the claim.
 persistence:

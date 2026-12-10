@@ -6,13 +6,13 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 CHART="$ROOT/k8s/chart"
 VALUES="$ROOT/k8s/tests/values.yaml"
-BUNDLE="$ROOT/deploy/hosted/registrations/transfer_preprod"
+BUNDLE="$ROOT/deploy/hosted/registrations/transfer"
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 
 render() {
     helm template fluent "$CHART" --namespace fluent-test --values "$VALUES" \
-        --set-file "registrations.transfer_preprod.registration=$BUNDLE/registration.toml" "$@"
+        --set-file "registrations.transfer.registration=$BUNDLE/registration.toml" "$@"
 }
 
 # A local bundle beside the registry one: its skill is rendered and mounted.
@@ -29,7 +29,7 @@ fail() {
 }
 
 helm lint "$CHART" --values "$VALUES" \
-    --set-file "registrations.transfer_preprod.registration=$BUNDLE/registration.toml"
+    --set-file "registrations.transfer.registration=$BUNDLE/registration.toml"
 
 render >"$OUT/default.yaml"
 grep -F 'image: ghcr.io/tx3-lang/tx3-fluent:sha-deadbee' "$OUT/default.yaml"
@@ -43,9 +43,14 @@ grep -Fx '            readOnlyRootFilesystem: true' "$OUT/default.yaml"
 grep -Fx '                name: fluent-test' "$OUT/default.yaml"
 grep -F -A1 'name: FLUENT_SERVER__LISTEN' "$OUT/default.yaml" | grep -F '"0.0.0.0:8080"'
 grep -F -A1 'name: FLUENT_REGISTRATIONS__DIR' "$OUT/default.yaml" | grep -F '/etc/fluent/registrations'
-grep -Fx '                path: registrations/transfer_preprod/registration.toml' "$OUT/default.yaml"
-grep -Fx '  transfer_preprod.registration.toml: |' "$OUT/default.yaml"
-grep -F 'slug = "transfer_preprod"' "$OUT/default.yaml"
+grep -Fx '                path: registrations/transfer/registration.toml' "$OUT/default.yaml"
+grep -Fx '  transfer.registration.toml: |' "$OUT/default.yaml"
+grep -F 'slug = "transfer"' "$OUT/default.yaml"
+# Deployments are selected, not configured in the bundle.
+if grep -Fq '[deployment]' "$OUT/default.yaml"; then
+    fail "a bundle rendered a [deployment] table"
+fi
+grep -F '[[selections]]' "$OUT/default.yaml"
 # The registry bundle sets no skill: none is rendered or mounted.
 if grep -Eq '^  [a-z0-9_]+\.SKILL\.md: \||path: registrations/.*/SKILL\.md' "$OUT/default.yaml"; then
     fail "a bundle without a skill rendered SKILL.md"
@@ -71,7 +76,7 @@ local_bundle >"$OUT/local.yaml"
 grep -Fx '  local_bundle.SKILL.md: |' "$OUT/local.yaml"
 grep -Fx '                path: registrations/local_bundle/SKILL.md' "$OUT/local.yaml"
 grep -F 'name: local-bundle' "$OUT/local.yaml"
-if grep -Fq 'transfer_preprod/SKILL.md' "$OUT/local.yaml"; then
+if grep -Fq 'transfer/SKILL.md' "$OUT/local.yaml"; then
     fail "the registry bundle mounted a skill"
 fi
 
@@ -92,7 +97,7 @@ done
 # --set-file applies after --set-string, so an empty bundle file is an empty
 # file, not an empty string.
 : >"$OUT/empty"
-if render --set-file "registrations.transfer_preprod.registration=$OUT/empty" >"$OUT/invalid.yaml" 2>&1; then
+if render --set-file "registrations.transfer.registration=$OUT/empty" >"$OUT/invalid.yaml" 2>&1; then
     fail "a bundle without its registration rendered"
 fi
 if helm template fluent "$CHART" --values "$VALUES" >"$OUT/invalid.yaml" 2>&1; then

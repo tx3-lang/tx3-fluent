@@ -1,12 +1,12 @@
 //! Registration bundles in `tests/fixtures/registrations/` load, or are
-//! rejected by the rule they break.
+//! rejected by the rule they break, and yield their eligible deployments.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use fluent_core::ErrorCode;
 use fluent_core::catalog::{DeploymentTool, skill_result};
-use fluent_core::registration::{Loaded, Network, Registration, load_dir};
+use fluent_core::registration::{Ineligible, Loaded, Network, Registration, load_dir};
+use fluent_core::{Config, ErrorCode};
 
 fn fixtures(dir: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -20,6 +20,22 @@ async fn load(dir: &Path) -> Loaded {
         .unwrap_or_else(|err| panic!("{}: {err}", dir.display()))
 }
 
+/// A configuration with resolvers for `networks` only.
+fn config_with_networks(dir: &Path, networks: &[&str]) -> Config {
+    let mut text = format!(
+        "[registrations]\ndir = {:?}\n[auth]\nmode = \"none\"\n\
+         [[selections]]\nregistration = \"x\"\nprofile = \"y\"\n",
+        dir.display().to_string()
+    );
+    for network in networks {
+        text.push_str(&format!(
+            "[networks.{network}]\ntrp_url = \"https://{network}.example\"\n"
+        ));
+    }
+    Config::from_toml_str(&text, std::iter::empty::<(String, String)>())
+        .expect("a valid configuration")
+}
+
 /// Values computed outside Fluent, from the fixture directory:
 ///
 /// ```sh
@@ -30,42 +46,44 @@ async fn load(dir: &Path) -> Loaded {
 struct Expected {
     slug: &'static str,
     protocol: &'static str,
-    profile: &'static str,
-    network: Network,
     tii_digest: &'static str,
     skill_digest: &'static str,
-    revision: &'static str,
+    /// `(profile, network, revision)` of every deployable profile.
+    deployments: &'static [(&'static str, Network, &'static str)],
 }
 
 const VALID: [Expected; 2] = [
     Expected {
-        slug: "strike_staking_mainnet",
+        slug: "strike_staking",
         protocol: "strike-finance/strike-staking:0.1.0",
-        profile: "mainnet",
-        network: Network::Mainnet,
         tii_digest: "sha256:8da7d6658f6083325a644b7e1c6af6dc57494a7baf1addd7ed624499a2064bd3",
         skill_digest: "sha256:9d3555013e95d2b71af7347b89c5ff4746325040e7c49634f00db68154f6a1bb",
-        revision: "f8c96657cc82",
+        deployments: &[
+            ("mainnet", Network::Mainnet, "f8c96657cc82"),
+            ("preprod", Network::Preprod, "3a2c0e197ac3"),
+            ("preview", Network::Preview, "339650c90d19"),
+        ],
     },
     Expected {
-        slug: "transfer_preprod",
+        slug: "transfer",
         protocol: "unknown/unknown:0.0.1",
-        profile: "preprod",
-        network: Network::Preprod,
         tii_digest: "sha256:8d5d715f300e618373b588af96f0cfb9b0a3904b3a34fc0038f72ebb1695da31",
         skill_digest: "sha256:448fb5bf8639b9f6c546c12d40e8f0c8b99c40b614e20f7eba034270fd253169",
-        revision: "0032cd059bfb",
+        deployments: &[("preprod", Network::Preprod, "0032cd059bfb")],
     },
 ];
 
 fn assert_matches(registration: &Registration, expected: &Expected) {
     assert_eq!(registration.slug(), expected.slug);
     assert_eq!(registration.protocol_id(), expected.protocol);
-    assert_eq!(registration.profile(), expected.profile);
-    assert_eq!(registration.network(), expected.network);
     assert_eq!(registration.tii_digest(), expected.tii_digest);
     assert_eq!(registration.skill_digest(), expected.skill_digest);
-    assert_eq!(registration.revision(), expected.revision);
+    let deployable: Vec<(&str, Network, &str)> = registration
+        .deployable_profiles()
+        .iter()
+        .map(|p| (p.profile.as_str(), p.network, p.revision.as_str()))
+        .collect();
+    assert_eq!(deployable, expected.deployments);
 }
 
 #[tokio::test]
@@ -77,7 +95,7 @@ async fn valid_bundles_load_with_independently_computed_digests() {
     let catalog = &loaded.catalog;
     assert_eq!(catalog.len(), 2);
     let slugs: Vec<&str> = catalog.iter().map(|r| r.slug()).collect();
-    assert_eq!(slugs, ["strike_staking_mainnet", "transfer_preprod"]);
+    assert_eq!(slugs, ["strike_staking", "transfer"]);
     for expected in &VALID {
         let registration = catalog.get(expected.slug).unwrap();
         assert_matches(registration, expected);
@@ -86,15 +104,71 @@ async fn valid_bundles_load_with_independently_computed_digests() {
             &Registration::load(dir.join(expected.slug)).await.unwrap(),
             expected,
         );
+        for (profile, network, revision) in expected.deployments {
+            let deployment = catalog.deployment(expected.slug, profile).unwrap();
+            assert_eq!(deployment.id(), format!("{}/{profile}", expected.slug));
+            assert_eq!(deployment.network(), *network);
+            assert_eq!(deployment.revision(), *revision);
+        }
     }
-    assert!(catalog.get("transfer").is_none());
+    assert!(catalog.get("transfer_preprod").is_none());
+    assert!(catalog.deployment("transfer", "local").is_none());
+}
+
+#[tokio::test]
+async fn eligible_deployments_are_named_profiles_with_a_served_network() {
+    let dir = fixtures("valid");
+    let catalog = load(&dir)
+        .await
+        .catalog
+        .served_by(&config_with_networks(&dir, &["preprod", "mainnet"]));
+
+    let ids: Vec<String> = catalog
+        .deployments_of("strike_staking")
+        .map(|d| d.id())
+        .collect();
+    assert_eq!(ids, ["strike_staking/mainnet", "strike_staking/preprod"]);
+    assert_eq!(
+        catalog.ineligible("strike_staking"),
+        [
+            Ineligible {
+                profile: "local".to_string(),
+                reason: "not a deployment profile: only mainnet, preprod and preview are"
+                    .to_string(),
+            },
+            Ineligible {
+                profile: "preview".to_string(),
+                reason: "the server has no [networks.preview] table".to_string(),
+            },
+        ]
+    );
+
+    let all: Vec<String> = catalog.deployments().map(|d| d.id()).collect();
+    assert_eq!(
+        all,
+        [
+            "strike_staking/mainnet",
+            "strike_staking/preprod",
+            "transfer/preprod"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_registration_without_an_eligible_deployment_still_loads() {
+    let loaded = load(&fixtures("no_eligible")).await;
+    assert!(loaded.rejected.is_empty(), "{:?}", loaded.rejected);
+    let registration = loaded.catalog.get("local_only").unwrap();
+    assert!(registration.deployable_profiles().is_empty());
+    assert_eq!(loaded.catalog.deployments().count(), 0);
+    assert_eq!(loaded.catalog.ineligible("local_only").len(), 1);
 }
 
 #[tokio::test]
 async fn loaded_registrations_expose_tii_and_skill() {
     let loaded = load(&fixtures("valid")).await;
 
-    let strike = loaded.catalog.get("strike_staking_mainnet").unwrap();
+    let strike = loaded.catalog.get("strike_staking").unwrap();
     let mut txs: Vec<&str> = strike
         .tii()
         .transactions
@@ -116,27 +190,34 @@ async fn loaded_registrations_expose_tii_and_skill() {
     assert_eq!(skill.dependencies[0].required_for, ["stake", "add_stake"]);
     assert!(skill.body.starts_with("# strike-staking-mainnet\n"));
 
-    let transfer = loaded.catalog.get("transfer_preprod").unwrap();
+    let transfer = loaded.catalog.get("transfer").unwrap();
     assert!(transfer.protocol().txs().contains_key("transfer"));
     assert_eq!(transfer.tii().protocol.name, "unknown");
 }
 
 #[tokio::test]
-async fn get_skill_lists_every_tool_and_bound_name() {
+async fn get_skill_lists_every_tool_and_bound_name_per_deployment() {
     let loaded = load(&fixtures("valid")).await;
-    let strike = loaded.catalog.get("strike_staking_mainnet").unwrap();
-    let result = skill_result(strike).expect("the skill result");
+    let catalog = &loaded.catalog;
+    let strike = catalog.get("strike_staking").unwrap();
+    let mainnet = catalog.deployment("strike_staking", "mainnet").unwrap();
+    let preprod = catalog.deployment("strike_staking", "preprod").unwrap();
+    let result = skill_result(strike, &[mainnet, preprod]).expect("the skill result");
 
-    let tools: Vec<DeploymentTool> = ["add_stake", "stake", "withdraw_stake"]
-        .into_iter()
-        .map(|tx| DeploymentTool {
-            tx: tx.to_string(),
-            tool: format!("strike_staking_mainnet_{tx}"),
-        })
-        .collect();
-    assert_eq!(result.deployment.tools, tools);
+    let tools = |profile: &str| -> Vec<DeploymentTool> {
+        ["add_stake", "stake", "withdraw_stake"]
+            .into_iter()
+            .map(|tx| DeploymentTool {
+                tx: tx.to_string(),
+                tool: format!("strike_staking_{profile}_{tx}"),
+            })
+            .collect()
+    };
+    assert_eq!(result.deployments.len(), 2);
+    assert_eq!(result.deployments[0].tools, tools("mainnet"));
+    assert_eq!(result.deployments[0].revision, "f8c96657cc82");
     assert_eq!(
-        result.deployment.bound,
+        result.deployments[0].bound,
         [
             "mint_policy_id",
             "staking_asset_name",
@@ -146,6 +227,11 @@ async fn get_skill_lists_every_tool_and_bound_name() {
             "tracker_asset_name",
         ]
     );
+    assert_eq!(result.deployments[1].tools, tools("preprod"));
+    assert!(result.deployments[1].bound.is_empty());
+    assert!(result.markdown.contains("## Deployments\n"));
+    assert!(result.markdown.contains("### mainnet\n"));
+    assert!(result.markdown.contains("### preprod\n"));
     assert!(result.markdown.contains(
         "- Tools: `add_stake` is `strike_staking_mainnet_add_stake`; `stake` is \
          `strike_staking_mainnet_stake`; `withdraw_stake` is \
@@ -165,19 +251,15 @@ async fn every_invalid_fixture_is_rejected_with_its_rule() {
 
     let expected = [
         (
-            "local_profile",
+            "deployment_table",
             ErrorCode::RegistrationUnavailable,
-            "profile `local` cannot be deployed",
+            "invalid registration.toml: deployments are selected, not configured: remove \
+             `[deployment]`",
         ),
         (
             "malformed_tii",
             ErrorCode::RegistrationUnavailable,
             "malformed TII: missing field `transactions`",
-        ),
-        (
-            "missing_profile",
-            ErrorCode::RegistrationUnavailable,
-            "missing profile: `preview` is not defined in the TII (defined: local, preprod)",
         ),
         (
             "old_frontmatter",
@@ -189,11 +271,6 @@ async fn every_invalid_fixture_is_rejected_with_its_rule() {
             ErrorCode::RegistrationUnavailable,
             "invalid skill SKILL.md: dependency `sender_address` is required for `swap`, which \
              the TII does not define",
-        ),
-        (
-            "wrong_network",
-            ErrorCode::NetworkMismatch,
-            "declares network mainnet, but its deployment profile serves preprod",
         ),
     ];
     assert_eq!(
@@ -232,7 +309,7 @@ async fn duplicate_slugs_reject_every_claimant() {
         assert_eq!(rejection.error.code(), ErrorCode::RegistrationUnavailable);
         assert!(
             message.starts_with(&format!(
-                "registration {} is unavailable: duplicate slug `transfer_preprod`, also used by",
+                "registration {} is unavailable: duplicate slug `transfer`, also used by",
                 dir.join(own).display()
             )),
             "{message}"
@@ -258,7 +335,7 @@ fn scratch(name: &str) -> PathBuf {
 
 /// Copies the valid transfer bundle into `dir/name`.
 fn transfer_copy(dir: &Path, name: &str) -> PathBuf {
-    let source = fixtures("valid/transfer_preprod");
+    let source = fixtures("valid/transfer");
     let bundle = dir.join(name);
     fs::create_dir_all(&bundle).expect("create bundle directory");
     for entry in fs::read_dir(source).expect("read transfer fixture") {
@@ -317,11 +394,7 @@ async fn rejects_bundles_that_break_the_other_rules() {
     );
 
     let bundle = transfer_copy(&dir, "slug");
-    edit(
-        bundle.join("registration.toml"),
-        "\"transfer_preprod\"",
-        "\"T\"",
-    );
+    edit(bundle.join("registration.toml"), "\"transfer\"", "\"T\"");
     assert!(
         rejection(&bundle)
             .await
@@ -486,7 +559,7 @@ async fn a_rejected_bundle_does_not_stop_the_others() {
     let bad = transfer_copy(&dir, "bad");
     edit(
         bad.join("registration.toml"),
-        "\"transfer_preprod\"",
+        "\"transfer\"",
         "\"transfer_other\"",
     );
     fs::write(bad.join("protocol.tii"), "not json").unwrap();
@@ -496,7 +569,7 @@ async fn a_rejected_bundle_does_not_stop_the_others() {
 
     let loaded = load(&dir).await;
     let slugs: Vec<&str> = loaded.catalog.iter().map(|r| r.slug()).collect();
-    assert_eq!(slugs, ["transfer_preprod"]);
+    assert_eq!(slugs, ["transfer"]);
     assert_eq!(loaded.rejected.len(), 1);
     assert_eq!(loaded.rejected[0].bundle, bad);
     assert!(

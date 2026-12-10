@@ -1,11 +1,11 @@
-# open-tx3/transfer 0.1.1 on preprod, pinned to the artifact republished on
+# open-tx3/transfer 0.1.1, pinned to the artifact republished on
 # 2026-12-10 after the registry rebuild, from open-tx3/acme-protocols commit
 # c6d4704206757fc36ee224405e9fdbcfb5edaf4b (untagged); it replaces the 0.1.0
 # binding of 2026-09-27: https://tx3.land/protocol/open-tx3/transfer
 # The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
 # the manifest digest covers it with the TII, so reviewing this pin reviews
 # both.
-slug = "transfer_preprod"
+slug = "transfer"
 
 [protocol]
 scope = "open-tx3"
@@ -20,7 +20,3 @@ manifest_digest = "sha256:8d0f5230c24c8d2c88b7dc7d37ccd643dc60e6c589d7a2d495ed84
 
 [artifact]
 tii_digest = "sha256:fc399e6e1f42a0f742c690be9adeaf942f5ad954636775f131ee3ff6bdeef793"
-
-[deployment]
-profile = "preprod"
-network = "preprod"

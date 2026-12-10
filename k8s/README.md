@@ -32,6 +32,11 @@ What the chart decides for every instance:
   files with `--set-file` so the reviewed files are what ship. They are read
   only at start; the Deployment carries their checksum, so changing any of
   them rolls the pod.
+  A bundle names no network: it is served on each of its TII profiles
+  `mainnet`, `preprod` and `preview` that `config` has a `[networks.<name>]`
+  table for. Which of those deployments clients see is chosen by each user on
+  the site with `oidc` and a `[store]`, and otherwise by `[[selections]]` in
+  `config`.
 - **The chart owns the port and the layout.** It sets
   `FLUENT_SERVER__LISTEN=0.0.0.0:8080` and
   `FLUENT_REGISTRATIONS__DIR=/etc/fluent/registrations`, overriding the
@@ -65,5 +70,5 @@ prints the smoke test.
 ```sh
 helm upgrade --install fluent k8s/chart --namespace fluent \
   --values values.yaml \
-  --set-file registrations.transfer_preprod.registration=deploy/hosted/registrations/transfer_preprod/registration.toml
+  --set-file registrations.transfer.registration=deploy/hosted/registrations/transfer/registration.toml
 ```

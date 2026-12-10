@@ -23,14 +23,16 @@ fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fluent-core/tests/fixtures")
 }
 
-/// Writes a configuration serving the valid fixture bundles, with `trp_url`
-/// as the preprod resolver.
+/// Writes a configuration serving the valid fixture bundles on preprod, with
+/// `trp_url` as the preprod resolver.
 fn config(name: &str, trp_url: &str) -> PathBuf {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.toml"));
     let dir = fixtures().join("registrations/valid");
     let text = format!(
         "[registrations]\ndir = {}\n\n[networks.preprod]\ntrp_url = \"{trp_url}\"\n\n\
-         [auth]\nmode = \"none\"\n",
+         [auth]\nmode = \"none\"\n\n\
+         [[selections]]\nregistration = \"strike_staking\"\nprofile = \"preprod\"\n\n\
+         [[selections]]\nregistration = \"transfer\"\nprofile = \"preprod\"\n",
         toml::Value::String(dir.display().to_string())
     );
     std::fs::write(&path, text).expect("write configuration");
@@ -196,9 +198,9 @@ async fn serves_the_catalog_over_stdio() {
             [
                 "fluent_get_skill",
                 "fluent_inspect_address",
-                "strike_staking_mainnet_add_stake",
-                "strike_staking_mainnet_stake",
-                "strike_staking_mainnet_withdraw_stake",
+                "strike_staking_preprod_add_stake",
+                "strike_staking_preprod_stake",
+                "strike_staking_preprod_withdraw_stake",
                 "transfer_preprod_transfer",
             ]
         );
@@ -216,11 +218,13 @@ async fn serves_the_catalog_over_stdio() {
         assert_eq!(skill["isError"], false, "{skill}");
         let content = &skill["structuredContent"];
         assert_eq!(content, &text_json(&skill));
+        assert_eq!(content["protocol"]["registration_slug"], "strike_staking");
+        assert_eq!(content["deployments"][0]["network"], "preprod");
         assert_eq!(
-            content["protocol"]["registration_slug"],
-            "strike_staking_mainnet"
+            content["deployments"].as_array().map(Vec::len),
+            Some(1),
+            "only the selected deployment: {content}"
         );
-        assert_eq!(content["protocol"]["network"], "mainnet");
         assert_eq!(content["skill_revision"], 1);
         assert_eq!(content["dependencies"][0]["id"], "strike_balance");
         assert!(
@@ -249,10 +253,8 @@ async fn serves_the_catalog_over_stdio() {
         assert_eq!(envelope["signed"], false);
         assert_eq!(envelope["submitted"], false);
         assert_eq!(envelope["tx_hash"], TRANSFER_HASH);
-        assert_eq!(
-            envelope["protocol"]["registration_slug"],
-            "transfer_preprod"
-        );
+        assert_eq!(envelope["protocol"]["registration_slug"], "transfer");
+        assert_eq!(envelope["protocol"]["profile"], "preprod");
         assert_eq!(envelope["summary"]["outputs"][0]["address"], RECEIVER);
         assert_eq!(envelope["summary"]["outputs"][0]["lovelace"], 3_000_000);
 

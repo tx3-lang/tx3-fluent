@@ -1,0 +1,11 @@
+# Its TII has only a `local` profile: it loads with no eligible deployment.
+slug = "local_only"
+
+[protocol]
+scope = "unknown"
+name = "unknown"
+version = "0.0.1"
+source = "local"
+
+[skill]
+path = "SKILL.md"

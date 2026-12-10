@@ -8,10 +8,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use fluent_core::registration::load_dir;
+use fluent_core::registration::load;
 use fluent_core::{Config, Engine};
 use fluent_server::http::HttpServer;
-use fluent_server::mcp::{AllRegistrations, FluentHandler};
+use fluent_server::mcp::{ConfiguredSelections, FluentHandler};
 use fluent_server::site::Site;
 use jsonwebtoken::jwk::{Jwk, JwkSet};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
@@ -96,17 +96,22 @@ pub fn fixtures() -> PathBuf {
 }
 
 /// A configuration serving the valid fixture bundles on `listen`, with
-/// `auth` as the `[auth]` table body and `server` appended to `[server]`.
+/// `auth` as the `[auth]` table body, `server` appended to `[server]`, and
+/// `transfer/preprod` selected.
 pub fn config_text(listen: &str, server: &str, auth: &str) -> String {
     let dir = fixtures().join("registrations/valid");
     format!(
         "[server]\nlisten = \"{listen}\"\n{server}\n\n\
          [registrations]\ndir = {}\n\n\
          [networks.preprod]\ntrp_url = \"http://127.0.0.1:9\"\n\n\
-         [auth]\n{auth}\n",
+         [auth]\n{auth}\n\n{SELECT_TRANSFER}",
         toml::Value::String(dir.display().to_string())
     )
 }
+
+/// The `[[selections]]` entry of the transfer fixture on preprod.
+pub const SELECT_TRANSFER: &str =
+    "[[selections]]\nregistration = \"transfer\"\nprofile = \"preprod\"\n";
 
 pub fn oidc_auth(jwks_url: &str) -> String {
     format!(
@@ -119,13 +124,13 @@ pub fn load_config(text: &str, env: &[(&str, &str)]) -> Config {
 }
 
 async fn handler(config: &Config) -> FluentHandler {
-    let registrations = load_dir(&config.registrations.dir)
-        .await
-        .expect("load registrations");
+    let registrations = load(config).await.expect("load registrations");
     assert!(registrations.rejected.is_empty());
     let catalog = Arc::new(registrations.catalog);
     let engine = Arc::new(Engine::new(config, &catalog));
-    let scope = Arc::new(AllRegistrations::new(&catalog));
+    let scope = Arc::new(
+        ConfiguredSelections::new(&config.selections, &catalog).expect("apply the selections"),
+    );
     FluentHandler::new(catalog, engine, scope).expect("build handler")
 }
 
@@ -388,12 +393,12 @@ pub fn limited_config_text(trp_url: &str, limits: &str) -> String {
          [registrations]\ndir = {}\n\n\
          [networks.preprod]\ntrp_url = \"{trp_url}\"\ntrp_api_key_env = \"TRP_PREPROD_API_KEY\"\n\n\
          [limits]\n{limits}\n\n\
-         [auth]\nmode = \"token\"\ntoken_env = \"FLUENT_API_TOKEN\"\n",
+         [auth]\nmode = \"token\"\ntoken_env = \"FLUENT_API_TOKEN\"\n\n{SELECT_TRANSFER}",
         toml::Value::String(dir.display().to_string())
     )
 }
 
-/// Starts `config` with every registration visible and `limits` applied.
+/// Starts `config` with its selections visible and `limits` applied.
 pub async fn start_limited(config: &Config, limits: fluent_server::limits::Limits) -> Running {
     let handler = handler(config).await.with_limits(limits);
     Running::start_with(config, handler).await

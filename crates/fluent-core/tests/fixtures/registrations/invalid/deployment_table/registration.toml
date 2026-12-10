@@ -1,5 +1,5 @@
-# Rule: the network must equal the profile's network. preprod serves preprod.
-slug = "wrong_network"
+# Rule: deployments are selected, not configured; a `[deployment]` table is rejected.
+slug = "deployment_table"
 
 [protocol]
 scope = "unknown"
@@ -12,4 +12,4 @@ path = "SKILL.md"
 
 [deployment]
 profile = "preprod"
-network = "mainnet"
+network = "preprod"

@@ -1,5 +1,6 @@
-//! `registration.toml`: the manifest that binds a protocol, its TII, its
-//! consumption skill and its deployment profile.
+//! `registration.toml`: the manifest that makes one protocol version available,
+//! with its TII and consumption skill. Deployments are not configured here:
+//! they are selected; see [`crate::registration`].
 
 use std::fmt;
 use std::path::{Component, Path};
@@ -37,8 +38,24 @@ pub struct Manifest {
     /// bundles take their skill from the artifact.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill: Option<ManifestSkill>,
-    /// `[deployment]`: the TII profile and the network it serves.
-    pub deployment: Deployment,
+    /// Whether the manifest still carries the removed `[deployment]` table;
+    /// [`Manifest::validate`] rejects it.
+    #[serde(
+        default,
+        rename = "deployment",
+        skip_serializing,
+        deserialize_with = "present"
+    )]
+    pub legacy_deployment: bool,
+}
+
+/// The message that rejects a manifest carrying `[deployment]`.
+pub const LEGACY_DEPLOYMENT: &str =
+    "deployments are selected, not configured: remove `[deployment]`";
+
+/// Accepts any value, recording only that the key was present.
+fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    serde::de::IgnoredAny::deserialize(deserializer).map(|_| true)
 }
 
 /// `[protocol]`: the protocol identity, equal to the TII `protocol` block.
@@ -118,17 +135,6 @@ fn default_skill_path() -> String {
     DEFAULT_SKILL_PATH.to_string()
 }
 
-/// `[deployment]`: the TII profile a registration binds and its network.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Deployment {
-    /// The TII profile supplying deployment values. Must be `mainnet`,
-    /// `preprod` or `preview`.
-    pub profile: String,
-    /// The network the profile serves; must equal the profile's network.
-    pub network: Network,
-}
-
 /// A Cardano network a registration can serve.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
@@ -156,8 +162,8 @@ impl Network {
         }
     }
 
-    /// The network a deployment profile serves, or `None` for profiles that
-    /// cannot be deployed (such as `local`).
+    /// The network a TII profile serves, or `None` for profiles that cannot
+    /// be deployed (such as `local`).
     pub fn from_profile(profile: &str) -> Option<Network> {
         profile.parse().ok()
     }
@@ -191,6 +197,9 @@ impl Manifest {
     pub fn validate(&self) -> Result<(), Vec<String>> {
         let mut problems = Vec::new();
 
+        if self.legacy_deployment {
+            problems.push(LEGACY_DEPLOYMENT.to_string());
+        }
         if !is_slug(&self.slug) {
             problems.push(format!(
                 "slug `{}` must match ^[a-z][a-z0-9_]{{2,40}}$",
@@ -327,19 +336,16 @@ mod tests {
     use super::*;
 
     const LOCAL: &str = r#"
-        slug = "transfer_preprod"
+        slug = "transfer"
         [protocol]
         scope = "acme"
         name = "transfer"
         version = "0.1.0"
         source = "local"
-        [deployment]
-        profile = "preprod"
-        network = "preprod"
     "#;
 
     const REGISTRY: &str = r#"
-        slug = "strike_staking_mainnet"
+        slug = "strike_staking"
         [protocol]
         scope = "open-tx3"
         name = "strike-staking"
@@ -351,9 +357,6 @@ mod tests {
         manifest_digest = "sha256:0c9bedc763b421cbec421da2a8becfcdb2058501b25bfdbfb4d0db57a29a3dc0"
         [artifact]
         tii_digest = "sha256:de15465a47728deb3483650e628301e9d19e9c91a584626d4672525bfcba5ca1"
-        [deployment]
-        profile = "mainnet"
-        network = "mainnet"
     "#;
 
     fn problems(text: &str) -> Vec<String> {
@@ -372,7 +375,13 @@ mod tests {
         assert_eq!(manifest.skill_path(), "SKILL.md");
         assert_eq!(manifest.artifact.tii_digest, None);
         assert_eq!(manifest.protocol_id(), "acme/transfer:0.1.0");
-        assert_eq!(manifest.deployment.network, Network::Preprod);
+        assert!(!manifest.legacy_deployment);
+    }
+
+    #[test]
+    fn rejects_a_deployment_table() {
+        let text = format!("{LOCAL}\n[deployment]\nprofile = \"preprod\"\nnetwork = \"preprod\"");
+        assert_eq!(problems(&text), [LEGACY_DEPLOYMENT]);
     }
 
     #[test]
@@ -384,14 +393,13 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unknown_keys_and_networks() {
+    fn rejects_unknown_keys_and_sources() {
         for text in [
             format!("{LOCAL}\nsurprise = 1"),
             LOCAL.replace(
                 "source = \"local\"",
                 "source = \"local\"\nlicense = \"MIT\"",
             ),
-            LOCAL.replace("network = \"preprod\"", "network = \"devnet\""),
             LOCAL.replace("source = \"local\"", "source = \"git\""),
         ] {
             assert!(Manifest::from_toml_str(&text).is_err(), "accepted {text}");
@@ -400,12 +408,7 @@ mod tests {
 
     #[test]
     fn slug_rule() {
-        for ok in [
-            "abc",
-            "a_1",
-            "transfer_preprod",
-            &format!("a{}", "b".repeat(40)),
-        ] {
+        for ok in ["abc", "a_1", "transfer", &format!("a{}", "b".repeat(40))] {
             assert!(is_slug(ok), "{ok}");
         }
         for bad in [
@@ -446,7 +449,7 @@ mod tests {
 
     #[test]
     fn registry_source_rejects_a_skill_table() {
-        let text = REGISTRY.replace("[deployment]", "[skill]\npath = \"SKILL.md\"\n[deployment]");
+        let text = format!("{REGISTRY}\n[skill]\npath = \"SKILL.md\"");
         assert_eq!(
             problems(&text),
             [

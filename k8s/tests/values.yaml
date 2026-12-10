@@ -25,6 +25,10 @@ config: |
   [store]
   sqlite_path = "/data/fluent.sqlite"
 
+  [[selections]]
+  registration = "transfer"
+  profile = "preprod"
+
 resources:
   requests:
     cpu: 100m

@@ -3,7 +3,7 @@
 //! `tests/fixtures/registry/{repository}/{tag}/` (`manifest.json`,
 //! `protocol.tii` and `SKILL.md`, byte for byte as published), every
 //! artifact's skill follows `docs/skill-template.md`, and `fluent_get_skill`
-//! adds the deployment section.
+//! adds the deployments section.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -16,7 +16,7 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 /// The hosted bundles, by slug; each is also its directory name.
-const HOSTED: [&str; 1] = ["transfer_preprod"];
+const HOSTED: [&str; 1] = ["transfer"];
 
 /// The registry every hosted bundle is pinned to.
 const REGISTRY_URL: &str = "https://oci.tx3.land";
@@ -246,36 +246,43 @@ async fn every_hosted_bundle_loads_against_its_pinned_artifact() {
 }
 
 #[tokio::test]
-async fn get_skill_puts_the_deployment_section_after_the_title() {
+async fn get_skill_puts_the_deployments_section_after_the_title() {
     let (loaded, _server) = load_hosted("get-skill").await;
-    let registration = loaded.catalog.get("transfer_preprod").expect("loaded");
-    let result = skill_result(registration).expect("the skill result");
+    let registration = loaded.catalog.get("transfer").expect("loaded");
+    let preprod = loaded
+        .catalog
+        .deployment("transfer", "preprod")
+        .expect("the hosted deployment");
+    let result = skill_result(registration, &[preprod]).expect("the skill result");
 
     assert_eq!(
-        result.deployment,
-        SkillDeployment {
+        result.deployments,
+        [SkillDeployment {
             profile: "preprod".to_string(),
             network: Network::Preprod,
+            revision: preprod.revision().to_string(),
             tools: vec![DeploymentTool {
                 tx: "transfer".to_string(),
                 tool: "transfer_preprod_transfer".to_string(),
             }],
             bound: Vec::new(),
-        }
+        }]
     );
-    let section = "## Deployment\n\
+    let section = "## Deployments\n\
         \n\
-        Tx3 Fluent serves this protocol, open-tx3/transfer:0.1.1, on preprod (profile \
-        `preprod`).\n\
+        Tx3 Fluent serves this protocol, open-tx3/transfer:0.1.1, on: preprod. Every tool \
+        prepares an UNSIGNED transaction. Nothing is signed or submitted.\n\
         \n\
+        ### preprod\n\
+        \n\
+        - Profile: `preprod`.\n\
         - Tools: `transfer` is `transfer_preprod_transfer`.\n\
         - Set by the deployment, never ask the user for: nothing.\n\
         - Addresses: Preprod addresses start with `addr_test1`, stake addresses with \
         `stake_test1`, and look the same as preview addresses: confirm the network with the \
         user. Preprod ADA has no monetary value; the Cardano testnet faucet gives test ADA.\n\
         - Run `fluent_inspect_address` on every address before using it, and check its network \
-        against preprod.\n\
-        - Every tool prepares an UNSIGNED transaction. Nothing is signed or submitted.\n";
+        against preprod.\n";
     let body = &registration.skill().body;
     let rest = body
         .strip_prefix("# Transfer\n\n")

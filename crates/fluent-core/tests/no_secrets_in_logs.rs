@@ -61,6 +61,9 @@ async fn engine(trp_url: &str) -> Engine {
         trp_api_key_env = "TEST_TRP_API_KEY"
         [auth]
         mode = "none"
+        [[selections]]
+        registration = "transfer"
+        profile = "preprod"
         "#
     );
     let config = Config::from_toml_str(&text, [("TEST_TRP_API_KEY", API_KEY)])
@@ -76,7 +79,8 @@ async fn engine(trp_url: &str) -> Engine {
 
 fn request(args: Value) -> PrepareRequest {
     PrepareRequest {
-        registration: "transfer_preprod".into(),
+        registration: "transfer".into(),
+        profile: "preprod".into(),
         tx: "transfer".into(),
         args,
     }

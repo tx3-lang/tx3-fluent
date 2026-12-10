@@ -115,7 +115,8 @@ JSON logs on stderr contain and never contain.
   call fails as `unauthorized`, from their next request on.
 - **Upgrade**: run `config check` and `registrations check` with the new
   image and the live configuration, back up `fluent.sqlite`, then roll out
-  the new tag.
+  the new tag. The release that made selections per deployment empties the
+  selections table: users turn their deployments on again on the site.
 - **Roll back**: deploy the previous tag together with the registration
   bundles it shipped with, and run `registrations check` with that image and
   those bundles first. An older image may not read newer bundles: an image

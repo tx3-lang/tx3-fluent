@@ -32,3 +32,10 @@ sqlite_path = "./fluent.sqlite"
 
 [site]
 enabled = false
+
+# The deployments every client sees: a registration slug and one of its TII
+# profiles. Required without a user store; `fluent registrations check` lists
+# each registration's eligible deployments.
+[[selections]]
+registration = "transfer"
+profile = "preprod"

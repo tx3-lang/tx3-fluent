@@ -1,11 +1,13 @@
-//! The hosted store: users and the registrations each one selected, in the
+//! The hosted store: users and the deployments each one selected, in the
 //! SQLite file at `[store].sqlite_path`.
 //!
-//! A user's [`UserScope`] is the selections whose registration is in the live
-//! catalog at the revision it was selected at. A selection whose registration
-//! has since changed revision is [stale](SelectionStatus::UpdateRequired) and
-//! hides its tools until it is selected again; one whose registration is gone
-//! is [removed](SelectionStatus::Removed). A revoked user sees no tools and
+//! A selection names a deployment: a registration slug and a TII profile. A
+//! user's [`UserScope`] is the selections whose deployment is eligible in the
+//! live catalog at the revision it was selected at. A selection whose
+//! deployment has since changed revision is
+//! [stale](SelectionStatus::UpdateRequired) and hides its tools until it is
+//! selected again; one whose deployment is gone is
+//! [removed](SelectionStatus::Removed). A revoked user sees no tools and
 //! every call fails as `unauthorized`.
 //!
 //! The migrations under `crates/fluent-server/migrations` are embedded and
@@ -56,12 +58,14 @@ impl User {
     }
 }
 
-/// A registration a user selected.
+/// A deployment a user selected.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, sqlx::FromRow)]
 pub struct Selection {
     /// The registration slug.
     pub slug: String,
-    /// The registration's revision when it was selected.
+    /// The TII profile.
+    pub profile: String,
+    /// The deployment's revision when it was selected.
     pub revision: String,
     /// When it was selected, in Unix seconds.
     pub selected_at: i64,
@@ -71,38 +75,41 @@ pub struct Selection {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SelectionStatus {
-    /// The registration is live at the selected revision: its tools are in
+    /// The deployment is live at the selected revision: its tools are in
     /// scope.
     Active,
-    /// The registration changed revision since it was selected; the user must
+    /// The deployment changed revision since it was selected; the user must
     /// select it again to see its tools.
     UpdateRequired,
-    /// The registration is no longer in the catalog.
+    /// The deployment is no longer an eligible deployment of the catalog.
     Removed,
 }
 
 impl Selection {
+    /// The deployment id, `{slug}/{profile}`.
+    pub fn deployment_id(&self) -> String {
+        fluent_core::registration::deployment_id(&self.slug, &self.profile)
+    }
+
     /// Where this selection stands against `catalog`.
     pub fn status(&self, catalog: &Catalog) -> SelectionStatus {
-        match catalog.get(&self.slug) {
+        match catalog.deployment(&self.slug, &self.profile) {
             None => SelectionStatus::Removed,
-            Some(registration) if registration.revision() == self.revision => {
-                SelectionStatus::Active
-            }
+            Some(deployment) if deployment.revision() == self.revision => SelectionStatus::Active,
             Some(_) => SelectionStatus::UpdateRequired,
         }
     }
 }
 
-/// Turns a registration on or off for a user.
+/// Turns a deployment on or off for a user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Select<'a> {
-    /// Select the registration at `revision`, its current one.
+    /// Select the deployment at `revision`, its current one.
     On {
-        /// The registration's revision in the live catalog.
+        /// The deployment's revision in the live catalog.
         revision: &'a str,
     },
-    /// Deselect the registration.
+    /// Deselect the deployment.
     Off,
 }
 
@@ -153,10 +160,11 @@ impl Store {
             .map_err(FluentError::internal)
     }
 
-    /// The registrations `sub` selected, by slug.
+    /// The deployments `sub` selected, by slug then profile.
     pub async fn list_selections(&self, sub: &str) -> Result<Vec<Selection>, FluentError> {
         sqlx::query_as(
-            "SELECT slug, revision, selected_at FROM selections WHERE sub = ?1 ORDER BY slug",
+            "SELECT slug, profile, revision, selected_at FROM selections WHERE sub = ?1 \
+             ORDER BY slug, profile",
         )
         .bind(sub)
         .fetch_all(&self.pool)
@@ -164,12 +172,14 @@ impl Store {
         .map_err(FluentError::internal)
     }
 
-    /// Selects registration `slug` for `sub`, recording the user when they
-    /// are new, or deselects it. Selecting again records the new revision.
+    /// Selects the deployment of registration `slug` on `profile` for `sub`,
+    /// recording the user when they are new, or deselects it. Selecting again
+    /// records the new revision.
     pub async fn set_selection(
         &self,
         sub: &str,
         slug: &str,
+        profile: &str,
         select: Select<'_>,
     ) -> Result<(), FluentError> {
         let mut tx = self.pool.begin().await.map_err(FluentError::internal)?;
@@ -186,13 +196,14 @@ impl Store {
                 .await
                 .map_err(FluentError::internal)?;
                 sqlx::query(
-                    "INSERT INTO selections (sub, slug, revision, selected_at) \
-                     VALUES (?1, ?2, ?3, ?4) \
-                     ON CONFLICT (sub, slug) DO UPDATE \
+                    "INSERT INTO selections (sub, slug, profile, revision, selected_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5) \
+                     ON CONFLICT (sub, slug, profile) DO UPDATE \
                      SET revision = excluded.revision, selected_at = excluded.selected_at",
                 )
                 .bind(sub)
                 .bind(slug)
+                .bind(profile)
                 .bind(revision)
                 .bind(at)
                 .execute(&mut *tx)
@@ -200,9 +211,10 @@ impl Store {
                 .map_err(FluentError::internal)?;
             }
             Select::Off => {
-                sqlx::query("DELETE FROM selections WHERE sub = ?1 AND slug = ?2")
+                sqlx::query("DELETE FROM selections WHERE sub = ?1 AND slug = ?2 AND profile = ?3")
                     .bind(sub)
                     .bind(slug)
+                    .bind(profile)
                     .execute(&mut *tx)
                     .await
                     .map_err(FluentError::internal)?;
@@ -275,7 +287,7 @@ impl Store {
     }
 }
 
-/// The registrations one user selected that are live at the selected
+/// The deployments one user selected that are live at the selected
 /// revision; read from the store on every request.
 pub struct UserScope {
     store: Store,
@@ -284,7 +296,7 @@ pub struct UserScope {
 }
 
 impl UserScope {
-    async fn active_slugs(&self) -> Result<Vec<String>, FluentError> {
+    async fn active_deployments(&self) -> Result<Vec<String>, FluentError> {
         if self
             .store
             .user(&self.sub)
@@ -297,14 +309,14 @@ impl UserScope {
         Ok(selections
             .into_iter()
             .filter(|s| s.status(&self.catalog) == SelectionStatus::Active)
-            .map(|s| s.slug)
+            .map(|s| s.deployment_id())
             .collect())
     }
 }
 
 impl ToolScope for UserScope {
-    fn visible_slugs(&self) -> BoxFuture<'_, Result<Vec<String>, FluentError>> {
-        self.active_slugs().boxed()
+    fn visible_deployments(&self) -> BoxFuture<'_, Result<Vec<String>, FluentError>> {
+        self.active_deployments().boxed()
     }
 }
 
@@ -362,36 +374,90 @@ mod tests {
     #[tokio::test]
     async fn selections_are_set_replaced_and_cleared() {
         let (_dir, store) = store().await;
-        store
-            .set_selection("alice", "b", Select::On { revision: "r1" })
-            .await
-            .unwrap();
-        store
-            .set_selection("alice", "a", Select::On { revision: "r1" })
-            .await
-            .unwrap();
-        store
-            .set_selection("alice", "a", Select::On { revision: "r2" })
-            .await
-            .unwrap();
+        for (slug, profile, revision) in [
+            ("b", "preprod", "r1"),
+            ("a", "preprod", "r1"),
+            ("a", "mainnet", "r3"),
+            ("a", "preprod", "r2"),
+        ] {
+            store
+                .set_selection("alice", slug, profile, Select::On { revision })
+                .await
+                .unwrap();
+        }
         let listed: Vec<(String, String)> = store
             .list_selections("alice")
             .await
             .unwrap()
             .into_iter()
-            .map(|s| (s.slug, s.revision))
+            .map(|s| (s.deployment_id(), s.revision))
             .collect();
         assert_eq!(
             listed,
-            [("a".into(), "r2".into()), ("b".into(), "r1".into())]
+            [
+                ("a/mainnet".into(), "r3".into()),
+                ("a/preprod".into(), "r2".into()),
+                ("b/preprod".into(), "r1".into())
+            ]
         );
 
         store
-            .set_selection("alice", "a", Select::Off)
+            .set_selection("alice", "a", "preprod", Select::Off)
             .await
             .unwrap();
-        assert_eq!(store.list_selections("alice").await.unwrap().len(), 1);
+        assert_eq!(store.list_selections("alice").await.unwrap().len(), 2);
         assert!(store.list_selections("bob").await.unwrap().is_empty());
+    }
+
+    /// A v0.1.0 store, before the deployment migration: users, quota rows and
+    /// selections keyed by registration slug.
+    #[tokio::test]
+    async fn the_deployment_migration_keeps_users_and_quotas_and_empties_selections() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("fluent.sqlite");
+        {
+            // The migrations v0.1.0 shipped, read from a copy of their files.
+            let old = dir.path().join("v0.1.0-migrations");
+            std::fs::create_dir(&old).unwrap();
+            for name in [
+                "20260928000000_users_and_selections.sql",
+                "20260929000000_quota_usage.sql",
+            ] {
+                let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("migrations")
+                    .join(name);
+                std::fs::copy(source, old.join(name)).unwrap();
+            }
+            let options = SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true);
+            let pool = SqlitePool::connect_with(options).await.unwrap();
+            sqlx::migrate::Migrator::new(old.as_path())
+                .await
+                .unwrap()
+                .run(&pool)
+                .await
+                .unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO users (sub, created_at) VALUES ('alice', 1); \
+                 INSERT INTO selections (sub, slug, revision, selected_at) \
+                 VALUES ('alice', 'transfer_preprod', 'r1', 2); \
+                 INSERT INTO quota_usage (sub, day, count) VALUES ('alice', 10, 3);",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            pool.close().await;
+        }
+
+        let store = Store::open(&path).await.expect("migrate the old store");
+        assert!(store.user("alice").await.unwrap().is_some());
+        assert!(store.list_selections("alice").await.unwrap().is_empty());
+        let quota: Vec<(i64, i64)> = sqlx::query_as("SELECT day, count FROM quota_usage")
+            .fetch_all(&store.pool)
+            .await
+            .unwrap();
+        assert_eq!(quota, [(10, 3)]);
     }
 
     #[tokio::test]

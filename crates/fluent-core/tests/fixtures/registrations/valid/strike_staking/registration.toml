@@ -1,6 +1,6 @@
 # The protocol-gateway Strike staking TII, copied verbatim. No tii_digest:
 # it is optional for local bundles.
-slug = "strike_staking_mainnet"
+slug = "strike_staking"
 
 [protocol]
 scope = "strike-finance"
@@ -13,7 +13,3 @@ tii = "strike-staking.tii"
 
 [skill]
 path = "SKILL.md"
-
-[deployment]
-profile = "mainnet"
-network = "mainnet"

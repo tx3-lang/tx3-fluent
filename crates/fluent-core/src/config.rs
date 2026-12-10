@@ -55,6 +55,22 @@ pub struct Config {
     /// The browser-facing site.
     #[serde(default)]
     pub site: SiteConfig,
+    /// `[[selections]]`: the deployments every client sees, in a mode
+    /// without a user store. Required and non-empty unless `auth.mode =
+    /// "oidc"` with a `[store]`, where selections come from the store and
+    /// this is an error.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub selections: Vec<SelectionConfig>,
+}
+
+/// One `[[selections]]` entry: a registration on one of its TII profiles.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SelectionConfig {
+    /// The registration slug.
+    pub registration: String,
+    /// The TII profile.
+    pub profile: String,
 }
 
 /// `[server]`: listener and public address.
@@ -285,6 +301,16 @@ impl Config {
         Self::load_with_env(path, process_env())
     }
 
+    /// Loads `path` like [`Config::load`], but without requiring
+    /// `[[selections]]`: for commands that read registrations without serving
+    /// them, such as `prepare` and `registrations check`.
+    pub fn load_unselected(path: impl AsRef<Path>) -> Result<Self, ConfigError> {
+        let text = read_text(path.as_ref())?;
+        let config = Self::parse(&text, process_env())?;
+        config.check(false)?;
+        Ok(config)
+    }
+
     /// Loads `path` with overrides and secrets from `env` instead of the
     /// process environment.
     pub fn load_with_env<I, K, V>(path: impl AsRef<Path>, env: I) -> Result<Self, ConfigError>
@@ -293,17 +319,25 @@ impl Config {
         K: Into<String>,
         V: Into<String>,
     {
-        let path = path.as_ref();
-        let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Read {
-            path: path.to_path_buf(),
-            source,
-        })?;
-        Self::from_toml_str(&text, env)
+        Self::from_toml_str(&read_text(path.as_ref())?, env)
     }
 
     /// Parses TOML `text`, applies overrides and reads secrets from `env`, then
     /// validates the result.
     pub fn from_toml_str<I, K, V>(text: &str, env: I) -> Result<Self, ConfigError>
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: Into<String>,
+        V: Into<String>,
+    {
+        let config = Self::parse(text, env)?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Parses TOML `text`, applies overrides and reads secrets from `env`,
+    /// without validating the result.
+    fn parse<I, K, V>(text: &str, env: I) -> Result<Self, ConfigError>
     where
         I: IntoIterator<Item = (K, V)>,
         K: Into<String>,
@@ -323,12 +357,17 @@ impl Config {
         for secret in config.secrets_mut() {
             secret.resolve(&env);
         }
-        config.validate()?;
         Ok(config)
     }
 
     /// Checks the rules the types alone cannot express.
     pub fn validate(&self) -> Result<(), ConfigError> {
+        self.check(true)
+    }
+
+    /// Checks every rule; `[[selections]]` may be absent unless
+    /// `require_selections`.
+    fn check(&self, require_selections: bool) -> Result<(), ConfigError> {
         let mut problems = Vec::new();
 
         if let Some(url) = &self.server.public_url {
@@ -399,6 +438,32 @@ impl Config {
             problems.push("store.sqlite_path must not be empty".to_string());
         }
 
+        if self.selections_from_store() {
+            if !self.selections.is_empty() {
+                problems.push(
+                    "[[selections]] is not allowed with auth.mode = \"oidc\" and a [store]: \
+                     selections come from the store"
+                        .to_string(),
+                );
+            }
+        } else if require_selections && self.selections.is_empty() {
+            problems.push(
+                "at least one [[selections]] entry is required unless auth.mode = \"oidc\" \
+                 with a [store]"
+                    .to_string(),
+            );
+        }
+        for (index, selection) in self.selections.iter().enumerate() {
+            for (key, value) in [
+                ("registration", &selection.registration),
+                ("profile", &selection.profile),
+            ] {
+                if value.is_empty() {
+                    problems.push(format!("selections[{index}].{key} must not be empty"));
+                }
+            }
+        }
+
         let site = &self.site;
         if site.enabled {
             for (key, present) in [
@@ -443,6 +508,12 @@ impl Config {
         } else {
             Err(ConfigError::Invalid { problems })
         }
+    }
+
+    /// Whether each user's selections come from the store: `auth.mode =
+    /// "oidc"` with a `[store]`. Otherwise `[[selections]]` lists them.
+    pub fn selections_from_store(&self) -> bool {
+        matches!(self.auth, AuthConfig::Oidc { .. }) && self.store.is_some()
     }
 
     /// Renders the configuration as TOML for logs, with every secret-bearing
@@ -499,6 +570,14 @@ impl Config {
         .flatten();
         server.into_iter().chain(networks).chain(auth).chain(site)
     }
+}
+
+/// Reads the configuration file at `path`.
+fn read_text(path: &Path) -> Result<String, ConfigError> {
+    std::fs::read_to_string(path).map_err(|source| ConfigError::Read {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 fn process_env() -> impl Iterator<Item = (String, String)> {
@@ -629,6 +708,10 @@ mod tests {
     use super::*;
 
     const MINIMAL: &str = r#"
+        [[selections]]
+        registration = "transfer"
+        profile = "preprod"
+
         [registrations]
         dir = "registrations"
 
@@ -932,6 +1015,74 @@ mod tests {
         );
         let found = problems(Config::from_toml_str(&text, NO_ENV));
         assert_eq!(found, ["at least one [networks.<name>] table is required"]);
+    }
+
+    #[test]
+    fn selections_are_required_without_a_user_store() {
+        let start = MINIMAL.find("[[selections]]").unwrap();
+        let end = MINIMAL.find("[registrations]").unwrap();
+        let without = format!("{}{}", &MINIMAL[..start], &MINIMAL[end..]);
+        assert_eq!(
+            problems(Config::from_toml_str(&without, NO_ENV)),
+            [
+                "at least one [[selections]] entry is required unless auth.mode = \"oidc\" with \
+                 a [store]"
+            ]
+        );
+        // Commands that do not serve, such as `prepare`, load it anyway.
+        let unselected = Config::parse(&without, NO_ENV).unwrap();
+        unselected.check(false).unwrap();
+        assert!(unselected.selections.is_empty());
+
+        let config = Config::from_toml_str(MINIMAL, NO_ENV).unwrap();
+        assert_eq!(
+            config.selections,
+            [SelectionConfig {
+                registration: "transfer".to_string(),
+                profile: "preprod".to_string(),
+            }]
+        );
+        assert!(!config.selections_from_store());
+    }
+
+    #[test]
+    fn selections_are_refused_with_oidc_and_a_store() {
+        let oidc = MINIMAL.replace(
+            "mode = \"token\"\n        token_env = \"FLUENT_API_TOKEN\"",
+            "mode = \"oidc\"\n        issuer = \"https://id.example\"\n        \
+             jwks_url = \"https://id.example/jwks\"\n        audience = \"fluent\"",
+        );
+        let oidc = format!(
+            "[server]\npublic_url = \"https://fluent.example\"\n{oidc}\n[store]\n\
+             sqlite_path = \"fluent.sqlite\""
+        );
+        assert_eq!(
+            problems(Config::from_toml_str(&oidc, NO_ENV)),
+            [
+                "[[selections]] is not allowed with auth.mode = \"oidc\" and a [store]: \
+                 selections come from the store"
+            ]
+        );
+
+        let start = oidc.find("[[selections]]").unwrap();
+        let end = oidc.find("[registrations]").unwrap();
+        let config =
+            Config::from_toml_str(&format!("{}{}", &oidc[..start], &oidc[end..]), NO_ENV).unwrap();
+        assert!(config.selections_from_store());
+    }
+
+    #[test]
+    fn selection_entries_need_both_keys() {
+        let text = MINIMAL.replace("profile = \"preprod\"", "profile = \"\"");
+        assert_eq!(
+            problems(Config::from_toml_str(&text, NO_ENV)),
+            ["selections[0].profile must not be empty"]
+        );
+        let text = MINIMAL.replace(
+            "profile = \"preprod\"",
+            "profile = \"preprod\"\nnetwork = 1",
+        );
+        assert!(Config::from_toml_str(&text, NO_ENV).is_err());
     }
 
     #[test]

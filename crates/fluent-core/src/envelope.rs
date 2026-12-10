@@ -159,7 +159,9 @@ pub struct ProtocolRef {
     pub version: String,
     /// The slug of the registration that served the request.
     pub registration_slug: String,
-    /// The registration revision that served the request.
+    /// The TII profile of the deployment that served the request.
+    pub profile: String,
+    /// The revision of the deployment that served the request.
     pub registration_revision: String,
     /// The digest of the TII artifact used, for example `sha256:<hex>`.
     pub tii_digest: String,
@@ -253,6 +255,7 @@ mod tests {
                 name: "swap".into(),
                 version: "1.2.0".into(),
                 registration_slug: "acme-swap".into(),
+                profile: "preprod".into(),
                 registration_revision: "4f1c2a9".into(),
                 tii_digest: "sha256:ab12".into(),
             },
@@ -298,6 +301,7 @@ mod tests {
                 "name": "swap",
                 "version": "1.2.0",
                 "registration_slug": "acme-swap",
+                "profile": "preprod",
                 "registration_revision": "4f1c2a9",
                 "tii_digest": "sha256:ab12"
             },

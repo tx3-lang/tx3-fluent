@@ -52,8 +52,12 @@
               "description": "The protocol name within its scope.",
               "type": "string"
             },
+            "profile": {
+              "description": "The TII profile of the deployment that served the request.",
+              "type": "string"
+            },
             "registration_revision": {
-              "description": "The registration revision that served the request.",
+              "description": "The revision of the deployment that served the request.",
               "type": "string"
             },
             "registration_slug": {
@@ -78,6 +82,7 @@
             "name",
             "version",
             "registration_slug",
+            "profile",
             "registration_revision",
             "tii_digest"
           ],
@@ -293,7 +298,8 @@
       "idempotentHint": false,
       "openWorldHint": true
     },
-    "registration_slug": "transfer_preprod",
+    "registration_slug": "transfer",
+    "profile": "preprod",
     "tx_name": "transfer"
   }
 ]

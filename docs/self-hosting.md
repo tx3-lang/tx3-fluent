@@ -24,7 +24,9 @@ configuration key and bundle rule; this guide walks through them in order.
 - A TRP endpoint for each network you prepare transactions on, such as
   `https://cardano-preprod.trp-m1.demeter.run`, and its API key when it needs
   one.
-- One registration bundle per protocol deployment you want to offer.
+- One registration bundle per protocol version you want to offer. It is
+  served on each of its TII profiles `mainnet`, `preprod` and `preview` whose
+  network you configure; you pick which of those deployments clients see.
 
 ## Quick start
 
@@ -35,7 +37,7 @@ on preprod.
 
    ```sh
    mkdir -p ~/fluent/registrations
-   cp -R crates/fluent-core/tests/fixtures/registrations/valid/transfer_preprod ~/fluent/registrations/
+   cp -R crates/fluent-core/tests/fixtures/registrations/valid/transfer ~/fluent/registrations/
    ```
 
 2. Write `~/fluent/fluent.toml`:
@@ -54,9 +56,15 @@ on preprod.
    [auth]
    mode = "token"
    token_env = "FLUENT_API_TOKEN"
+
+   [[selections]]
+   registration = "transfer"
+   profile = "preprod"
    ```
 
    The paths are the container's: `~/fluent` is mounted at `/data`.
+   `[[selections]]` lists the deployments clients see, here the transfer
+   registration on preprod (see [Deployments](#deployments)).
 
 3. Start the container, with a fresh bearer token. To try the source before a
    release, build the image yourself with `docker build -t tx3-fluent .` and
@@ -152,7 +160,7 @@ A bundle is a directory under `[registrations].dir`. There are two kinds.
 
   ```text
   registrations/
-    my_protocol_preprod/
+    my_protocol/
       registration.toml
       SKILL.md
       protocol.tii
@@ -160,13 +168,13 @@ A bundle is a directory under `[registrations].dir`. There are two kinds.
 
 1. **The TII** (local bundles). Copy the protocol's TII file into the bundle
    as `protocol.tii`. Its `protocol` block names the scope, name and version
-   the manifest must repeat, and it must define the deployment profile you
-   use.
+   the manifest must repeat, and its profiles named `mainnet`, `preprod` or
+   `preview` are the networks the registration can be served on.
 
 2. **`registration.toml`**, the manifest. A local bundle:
 
    ```toml
-   slug = "my_protocol_preprod"   # unique; ^[a-z][a-z0-9_]{2,40}$; prefixes the tool names
+   slug = "my_protocol"           # unique; ^[a-z][a-z0-9_]{2,40}$; prefixes the tool names
 
    [protocol]                      # exactly the TII's protocol block
    scope = "my-org"
@@ -180,11 +188,10 @@ A bundle is a directory under `[registrations].dir`. There are two kinds.
 
    [skill]                         # local bundles only; optional
    path = "SKILL.md"               # the default
-
-   [deployment]
-   profile = "preprod"             # mainnet, preprod or preview; defined in the TII
-   network = "preprod"             # the profile's network, and a [networks.<name>] table
    ```
+
+   The manifest names no network: a `[deployment]` table is rejected
+   ("deployments are selected, not configured: remove `[deployment]`").
 
    A registry bundle sets `source = "registry"`, adds a `[protocol.registry]`
    table with `url`, `ref` and `manifest_digest`, requires
@@ -224,8 +231,8 @@ A bundle is a directory under `[registrations].dir`. There are two kinds.
    ```
 
    The skill names no network, address prefix or tool: `fluent_get_skill`
-   adds a `## Deployment` section after the title that states them for your
-   deployment. `protocol`, `tii_digest` and `network` are no longer
+   adds a `## Deployments` section after the title that states them for each
+   deployment the client sees. `protocol`, `tii_digest` and `network` are no longer
    frontmatter keys, and a skill that still carries one is rejected naming
    it. `dependencies` lists what the assistant must obtain elsewhere, and
    each `required_for` names transactions the TII defines. Bump `revision`
@@ -245,24 +252,55 @@ A bundle is a directory under `[registrations].dir`. There are two kinds.
    ```
 
    It prints a `[[registration]]` table per accepted bundle with its
-   `tii_digest`, `skill_digest` and `revision` (and, for a registry bundle,
-   its provenance, including the skill layer digest), and a `[[rejected]]`
-   table per rejected bundle with the broken rule. A mismatched digest is
+   `tii_digest` and `skill_digest` (and, for a registry bundle, its
+   provenance, including the skill layer digest), one
+   `[[registration.deployment]]` table per eligible deployment with its
+   profile, network and `revision`, one `[[registration.ineligible]]` table
+   per other TII profile with the reason, and a `[[rejected]]` table per
+   rejected bundle with the broken rule. A mismatched digest is
    reported with both values, for example `TII digest mismatch:
    registration.toml declares sha256:…, the TII is sha256:…`. The command
-   exits non-zero while any bundle is rejected. The revision changes whenever
-   the TII, the skill, the profile or the network does; hosted users must
-   re-enable a registration whose revision changed.
+   exits non-zero while any bundle is rejected, and warns about a
+   registration with no eligible deployment. Each deployment has its own
+   revision, which changes whenever the TII, the skill, the profile or the
+   network does; hosted users must re-enable a deployment whose revision
+   changed.
 
 The full rules are in [Registration bundles](../README.md#registration-bundles).
+
+## Deployments
+
+A deployment is a registration on one network, named `{slug}/{profile}`, for
+example `transfer/preprod`. A registration's eligible deployments are its TII
+profiles named `mainnet`, `preprod` or `preview` whose network has a
+`[networks.<name>]` table. Its tools are named `{slug}_{profile}_{tx}`, such
+as `transfer_preprod_transfer`.
+
+Without a store, `[[selections]]` lists the deployments clients see, one
+entry each, and is required:
+
+```toml
+[[selections]]
+registration = "my_protocol"
+profile = "preprod"
+
+[[selections]]
+registration = "my_protocol"
+profile = "mainnet"
+```
+
+The server refuses to start when an entry names no eligible deployment, and
+the message lists the eligible ones. With `auth.mode = "oidc"` and a
+`[store]`, users select their own deployments on the companion site and
+`[[selections]]` is an error. `fluent prepare` ignores it.
 
 ## Networks and TRP
 
 Each `[networks.<name>]` table gives the TRP endpoint that resolves
 transactions on that network, and optionally the variable holding its API
-key. A registration's `deployment.network` names one of these tables; a
-registration whose network has no table loads, but its transactions fail
-until one is configured.
+key. A registration is served on `mainnet`, `preprod` and `preview` only
+where the table exists; a network with another name, such as a devnet, is
+reachable from no deployment.
 
 ```toml
 [networks.mainnet]

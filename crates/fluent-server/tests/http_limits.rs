@@ -174,8 +174,8 @@ async fn metrics_show_every_series_after_one_call() {
     assert_eq!(response.status(), 200);
     let body = response.text().await.expect("metrics body");
     for series in [
-        "fluent_prepare_total{registration=\"transfer_preprod\",tx=\"transfer\",outcome=\"ok\"}",
-        "fluent_prepare_duration_seconds_bucket{registration=\"transfer_preprod\",tx=\"transfer\",outcome=\"ok\",le=",
+        "fluent_prepare_total{registration=\"transfer/preprod\",tx=\"transfer\",outcome=\"ok\"}",
+        "fluent_prepare_duration_seconds_bucket{registration=\"transfer/preprod\",tx=\"transfer\",outcome=\"ok\",le=",
         "fluent_prepare_duration_seconds_count{",
         "fluent_quota_rejections_total",
         "fluent_inflight_resolutions",

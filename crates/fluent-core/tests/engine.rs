@@ -37,8 +37,7 @@ fn transfer_hex() -> String {
         .to_string()
 }
 
-/// The valid fixture registrations: `transfer_preprod` and
-/// `strike_staking_mainnet`.
+/// The valid fixture registrations: `transfer` and `strike_staking`.
 async fn catalog() -> Catalog {
     let loaded = load_dir(fixture("registrations/valid"))
         .await
@@ -65,6 +64,10 @@ fn config(trp_url: &str, api_key: Option<&str>) -> Config {
 
         [auth]
         mode = "none"
+
+        [[selections]]
+        registration = "transfer"
+        profile = "preprod"
         "#
     );
     let env: Vec<(&str, &str)> = api_key
@@ -80,7 +83,8 @@ async fn engine(server: &MockServer) -> Engine {
 
 fn transfer(args: Value) -> PrepareRequest {
     PrepareRequest {
-        registration: "transfer_preprod".into(),
+        registration: "transfer".into(),
+        profile: "preprod".into(),
         tx: "transfer".into(),
         args,
     }
@@ -157,16 +161,21 @@ async fn prepares_a_transfer_from_the_resolver_envelope() {
     .await;
 
     let prepared = prepare_against(&server).await.unwrap();
-    let registration = catalog().await.get("transfer_preprod").unwrap().clone();
+    let catalog = catalog().await;
+    let deployment = catalog.deployment("transfer", "preprod").unwrap();
     assert_eq!(prepared.protocol.scope, "unknown");
     assert_eq!(prepared.protocol.name, "unknown");
     assert_eq!(prepared.protocol.version, "0.0.1");
-    assert_eq!(prepared.protocol.registration_slug, "transfer_preprod");
+    assert_eq!(prepared.protocol.registration_slug, "transfer");
+    assert_eq!(prepared.protocol.profile, "preprod");
     assert_eq!(
         prepared.protocol.registration_revision,
-        registration.revision()
+        deployment.revision()
     );
-    assert_eq!(prepared.protocol.tii_digest, registration.tii_digest());
+    assert_eq!(
+        prepared.protocol.tii_digest,
+        deployment.registration().tii_digest()
+    );
     assert_eq!(prepared.transaction, "transfer");
     assert_eq!(prepared.network, "preprod");
     assert_eq!(prepared.tx_hash, TRANSFER_HASH);
@@ -291,7 +300,7 @@ async fn unsupported_tir_is_registration_unavailable() {
     let err = fails_with(&server, ErrorCode::RegistrationUnavailable).await;
     assert_eq!(
         err.message(),
-        "registration transfer_preprod is unavailable: the resolver does not support TIR \
+        "registration transfer/preprod is unavailable: the resolver does not support TIR \
          version v1beta0; it expects v1beta1"
     );
 }
@@ -353,7 +362,8 @@ async fn unknown_transactions_are_rejected_before_resolving() {
     let err = engine(&server)
         .await
         .prepare(PrepareRequest {
-            registration: "transfer_preprod".into(),
+            registration: "transfer".into(),
+            profile: "preprod".into(),
             tx: "swap".into(),
             args: transfer_args(),
         })
@@ -362,7 +372,7 @@ async fn unknown_transactions_are_rejected_before_resolving() {
     assert_eq!(err.code(), ErrorCode::UnknownTransaction);
     assert_eq!(
         err.details(),
-        Some(json!({ "protocol": "transfer_preprod", "transaction": "swap" }))
+        Some(json!({ "protocol": "transfer/preprod", "transaction": "swap" }))
     );
     assert!(requests(&server).await.is_empty());
 }
@@ -433,6 +443,7 @@ async fn unknown_registrations_are_unknown_protocols() {
         .await
         .prepare(PrepareRequest {
             registration: "nothing_here".into(),
+            profile: "preprod".into(),
             tx: "transfer".into(),
             args: transfer_args(),
         })
@@ -442,20 +453,193 @@ async fn unknown_registrations_are_unknown_protocols() {
 }
 
 #[tokio::test]
-async fn registrations_on_unserved_networks_are_network_mismatches() {
+async fn profiles_that_are_not_eligible_deployments_are_unknown_protocols() {
     let server = MockServer::start().await;
-    let err = engine(&server)
-        .await
+    let engine = engine(&server).await;
+    // `local` is no deployment profile; mainnet has no resolver here.
+    for (slug, profile) in [("transfer", "local"), ("strike_staking", "mainnet")] {
+        let err = engine
+            .prepare(PrepareRequest {
+                registration: slug.into(),
+                profile: profile.into(),
+                tx: "stake".into(),
+                args: json!({}),
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), ErrorCode::UnknownProtocol);
+        assert_eq!(
+            err.details(),
+            Some(json!({ "protocol": format!("{slug}/{profile}") }))
+        );
+    }
+    assert!(requests(&server).await.is_empty());
+}
+
+/// A preprod `stakingscript`: only the preprod profile leaves it to the
+/// caller, since mainnet binds it.
+const PREPROD_STAKINGSCRIPT: &str = SENDER;
+
+#[tokio::test]
+async fn prepares_the_deployment_it_names_among_several() {
+    let server = resolver_answering(json!({
+        "jsonrpc": "2.0",
+        "id": "1",
+        "result": { "hash": TRANSFER_HASH, "tx": transfer_hex() }
+    }))
+    .await;
+    // Both networks are served, so `strike_staking` has two deployments and
+    // mainnet sorts first.
+    let text = format!(
+        r#"
+        [registrations]
+        dir = "unused"
+
+        [networks.mainnet]
+        trp_url = "{url}"
+
+        [networks.preprod]
+        trp_url = "{url}"
+
+        [auth]
+        mode = "none"
+
+        [[selections]]
+        registration = "strike_staking"
+        profile = "preprod"
+        "#,
+        url = server.uri()
+    );
+    let config = Config::from_toml_str(&text, std::iter::empty::<(String, String)>()).unwrap();
+    let catalog = catalog().await;
+    let engine = Engine::new(&config, &catalog);
+
+    let prepared = engine
         .prepare(PrepareRequest {
-            registration: "strike_staking_mainnet".into(),
-            tx: "stake".into(),
-            args: json!({}),
+            registration: "strike_staking".into(),
+            profile: "preprod".into(),
+            tx: "withdraw_stake".into(),
+            args: json!({
+                "owner_pkh": "00",
+                "staking_utxo": "486c6c010d1518b1e032d2a288483fba55cee4f054b6e97f4e7eadeccb173768#1",
+                "stakingscript": PREPROD_STAKINGSCRIPT,
+                "staker": RECEIVER,
+                // Preprod binds no environment, so the caller supplies it.
+                "mint_policy_id": "aa",
+                "staking_policy_id": "bb",
+                "staking_asset_name": "cc",
+                "tracker_asset_name": "dd",
+                "strike_script_ref": "486c6c010d1518b1e032d2a288483fba55cee4f054b6e97f4e7eadeccb173768#2",
+            }),
         })
         .await
-        .unwrap_err();
-    assert_eq!(err.code(), ErrorCode::NetworkMismatch);
+        .unwrap();
+    let preprod = catalog.deployment("strike_staking", "preprod").unwrap();
+    let mainnet = catalog.deployment("strike_staking", "mainnet").unwrap();
+    assert_ne!(preprod.revision(), mainnet.revision());
+    assert_eq!(prepared.protocol.profile, "preprod");
+    assert_eq!(prepared.protocol.registration_revision, preprod.revision());
+    assert_eq!(prepared.network, "preprod");
+
+    let sent = requests(&server).await;
+    assert_eq!(sent.len(), 1);
+    let body: Value = sent[0].body_json().unwrap();
+    let args = body["params"]["args"].as_object().unwrap();
     assert_eq!(
-        err.details(),
-        Some(json!({ "requested": "mainnet", "available": ["preprod"] }))
+        args.get("stakingscript").and_then(Value::as_str),
+        Some(PREPROD_STAKINGSCRIPT),
+        "{body}"
     );
+    // The caller's environment travels, never mainnet's bound one.
+    for (key, value) in [
+        ("mint_policy_id", "aa"),
+        ("staking_policy_id", "bb"),
+        ("staking_asset_name", "cc"),
+        ("tracker_asset_name", "dd"),
+    ] {
+        assert_eq!(args.get(key).and_then(Value::as_str), Some(value), "{body}");
+    }
+}
+
+/// The transfer bundle with a `preview` profile that binds its own `tax`,
+/// written under the test target directory.
+async fn transfer_with_preview() -> Catalog {
+    use sha2::{Digest, Sha256};
+
+    let source = fixture("registrations/valid/transfer");
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("engine-preview");
+    let bundle = dir.join("transfer");
+    if dir.exists() {
+        fs::remove_dir_all(&dir).expect("clear the scratch bundle");
+    }
+    fs::create_dir_all(&bundle).expect("create the scratch bundle");
+    fs::copy(source.join("SKILL.md"), bundle.join("SKILL.md")).expect("copy the skill");
+
+    let tii = fs::read(source.join("protocol.tii")).expect("read the TII");
+    let mut tii: Value = serde_json::from_slice(&tii).expect("the TII is JSON");
+    tii["profiles"]["preview"] = json!({ "environment": { "tax": 7_000_000 }, "parties": {} });
+    let tii = serde_json::to_vec(&tii).expect("serialize the TII");
+    fs::write(bundle.join("protocol.tii"), &tii).expect("write the TII");
+
+    let manifest = fs::read_to_string(source.join("registration.toml")).expect("read the manifest");
+    let start = manifest
+        .find("sha256:")
+        .expect("the manifest pins a digest");
+    let digest = format!("sha256:{}", hex::encode(Sha256::digest(&tii)));
+    let manifest = format!("{}{digest}{}", &manifest[..start], &manifest[start + 71..]);
+    fs::write(bundle.join("registration.toml"), manifest).expect("write the manifest");
+
+    let loaded = load_dir(&dir).await.expect("the scratch bundle loads");
+    assert!(loaded.rejected.is_empty(), "{:?}", loaded.rejected);
+    loaded.catalog
+}
+
+#[tokio::test]
+async fn resolves_with_the_values_its_own_profile_binds() {
+    let server = resolver_answering(json!({
+        "jsonrpc": "2.0",
+        "id": "1",
+        "result": { "hash": TRANSFER_HASH, "tx": transfer_hex() }
+    }))
+    .await;
+    let text = format!(
+        r#"
+        [registrations]
+        dir = "unused"
+
+        [networks.preprod]
+        trp_url = "{url}"
+
+        [networks.preview]
+        trp_url = "{url}"
+
+        [auth]
+        mode = "none"
+
+        [[selections]]
+        registration = "transfer"
+        profile = "preview"
+        "#,
+        url = server.uri()
+    );
+    let config = Config::from_toml_str(&text, std::iter::empty::<(String, String)>()).unwrap();
+    let catalog = transfer_with_preview().await;
+    let deployments: Vec<_> = catalog.deployments().map(|d| d.id()).collect();
+    // `preview` is not the registration's first deployment.
+    assert_eq!(deployments, ["transfer/preprod", "transfer/preview"]);
+
+    let prepared = Engine::new(&config, &catalog)
+        .prepare(PrepareRequest {
+            registration: "transfer".into(),
+            profile: "preview".into(),
+            tx: "transfer".into(),
+            args: transfer_args(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(prepared.protocol.profile, "preview");
+    assert_eq!(prepared.network, "preview");
+
+    let body: Value = requests(&server).await[0].body_json().unwrap();
+    assert_eq!(body["params"]["args"]["tax"], 7_000_000, "{body}");
 }

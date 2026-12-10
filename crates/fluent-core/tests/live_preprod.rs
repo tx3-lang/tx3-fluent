@@ -63,6 +63,9 @@ async fn prepares_a_transfer_on_preprod() {
         global_cutoff_secs = 60
         [auth]
         mode = "none"
+        [[selections]]
+        registration = "transfer"
+        profile = "preprod"
         "#,
         toml::Value::String(trp_url)
     );
@@ -77,7 +80,8 @@ async fn prepares_a_transfer_on_preprod() {
 
     let prepared = engine
         .prepare(PrepareRequest {
-            registration: "transfer_preprod".into(),
+            registration: "transfer".into(),
+            profile: "preprod".into(),
             tx: "transfer".into(),
             args: json!({
                 "quantity": QUANTITY,

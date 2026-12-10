@@ -19,12 +19,6 @@
     "local": {
       "environment": {},
       "parties": {}
-    },
-    "preprod": {
-      "environment": {
-        "tax": 5000000
-      },
-      "parties": {}
     }
   },
   "protocol": {

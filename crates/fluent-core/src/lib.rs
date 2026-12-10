@@ -30,4 +30,4 @@ pub use config::Config;
 pub use engine::{Engine, PrepareRequest};
 pub use envelope::PreparedTransaction;
 pub use error::{ErrorCode, FluentError};
-pub use registration::{Catalog, Registration};
+pub use registration::{Catalog, Deployment, Registration};

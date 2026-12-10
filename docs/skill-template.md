@@ -28,11 +28,11 @@ address prefix (`addr1`, `addr_test1`, …) and no tool of any consumer, and it
 refers to transactions by their TII names.
 
 Fluent adds what depends on the deployment. `fluent_get_skill` inserts a
-`## Deployment` section after the skill's title that states the protocol
-version, the network and profile, the tool for each transaction, the values
-the profile binds (which the assistant must never ask for), what addresses
-look like on that network, and that every tool prepares an unsigned
-transaction. The skill relies on that section: where it needs the network, it
+`## Deployments` section after the skill's title that states the protocol
+version and that every tool prepares an unsigned transaction, then, in one
+`### {network}` subsection per deployment the client sees, the profile, the
+tool for each transaction, the values the profile binds (which the assistant
+must never ask for) and what addresses look like on that network. The skill relies on that section: where it needs the network, it
 says "the deployment's network, which the consumer states".
 
 ## Frontmatter
@@ -95,7 +95,7 @@ sections, in this order. Write to the assistant, in the imperative.
    is complete, signed or submitted, and never choose a network silently.
 
 A transaction subsection may add `#### ` headings of its own; no other `## `
-heading is allowed. The skill must not add its own `## Deployment` section:
+heading is allowed. The skill must not add its own `## Deployments` section:
 Fluent generates it.
 
 ## Size and format

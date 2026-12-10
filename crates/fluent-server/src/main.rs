@@ -7,12 +7,12 @@ use std::sync::Arc;
 use anyhow::Context;
 use clap::{ArgGroup, Parser, Subcommand};
 use fluent_core::config::AuthConfig;
-use fluent_core::registration::{self, Loaded};
+use fluent_core::registration::{self, Ineligible, Loaded};
 use fluent_core::{Config, Engine, FluentError, PrepareRequest};
 use fluent_server::http::{HttpServer, shutdown_signal};
 use fluent_server::limits::{Gate, Limits, Quota};
 use fluent_server::logging;
-use fluent_server::mcp::{AllRegistrations, FluentHandler, Scoping, error_json};
+use fluent_server::mcp::{ConfiguredSelections, FluentHandler, Scoping, error_json};
 use fluent_server::site::Site;
 use fluent_server::store::{Store, UserScopes};
 use rmcp::ServiceExt;
@@ -46,9 +46,10 @@ enum Command {
         #[command(subcommand)]
         command: RegistrationsCommand,
     },
-    /// Prepare one unsigned transaction and print its envelope as JSON, or
-    /// the error as `{"error": {code, message, details}}` with a non-zero
-    /// exit status. Nothing is signed or submitted.
+    /// Prepare one unsigned transaction on any eligible deployment, whatever
+    /// `[[selections]]` lists, and print its envelope as JSON, or the error as
+    /// `{"error": {code, message, details}}` with a non-zero exit status.
+    /// Nothing is signed or submitted.
     Prepare {
         /// Configuration file to load; `FLUENT_*` environment overrides apply.
         #[arg(long, value_name = "FILE")]
@@ -56,6 +57,9 @@ enum Command {
         /// The registration slug.
         #[arg(long, value_name = "SLUG")]
         registration: String,
+        /// The TII profile of the deployment, such as `preprod`.
+        #[arg(long, value_name = "PROFILE")]
+        profile: String,
         /// The transaction name, as the TII spells it.
         #[arg(long, value_name = "NAME")]
         tx: String,
@@ -64,10 +68,11 @@ enum Command {
         #[arg(long, value_name = "JSON")]
         args: String,
     },
-    /// Serve the loaded registrations' tools over MCP. Logs go to stderr as
+    /// Serve the selected deployments' tools over MCP. Logs go to stderr as
     /// JSON lines. Over HTTP with `oidc` authentication and a `[store]`, each
-    /// user sees the registrations they selected, and chooses them on the site
-    /// when `[site].enabled`; otherwise every client sees every registration.
+    /// user sees the deployments they selected, and chooses them on the site
+    /// when `[site].enabled`; otherwise every client sees the deployments
+    /// `[[selections]]` lists.
     /// Transaction tools run under `[limits]`; over HTTP with a `[store]`, each
     /// principal's daily quota is enforced.
     #[command(group(ArgGroup::new("transport").required(true).args(["stdio", "http"])))]
@@ -102,7 +107,7 @@ enum AdminCommand {
         #[arg(long, value_name = "SUB")]
         sub: String,
     },
-    /// Print a user and the registrations they selected as JSON.
+    /// Print a user and the deployments they selected as JSON.
     Selections {
         /// Configuration file to load; `FLUENT_*` environment overrides apply.
         #[arg(long, value_name = "FILE")]
@@ -136,8 +141,9 @@ enum ConfigCommand {
 #[derive(Debug, Subcommand)]
 enum RegistrationsCommand {
     /// Load every bundle in `[registrations].dir`, fetching registry-sourced
-    /// TII, and print each registration, or why its bundle was rejected. Fails
-    /// when any bundle is rejected.
+    /// TII, and print each registration with its eligible and ineligible
+    /// deployments, or why its bundle was rejected. Warns about a registration
+    /// without an eligible deployment; fails when any bundle is rejected.
     Check {
         /// Configuration file to load; `FLUENT_*` environment overrides apply.
         #[arg(long, value_name = "FILE")]
@@ -195,11 +201,37 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Command::Registrations {
             command: RegistrationsCommand::Check { config },
         } => {
-            let loaded =
-                Config::load(&config).with_context(|| format!("loading {}", config.display()))?;
+            let loaded = Config::load_unselected(&config)
+                .with_context(|| format!("loading {}", config.display()))?;
             let dir = &loaded.registrations.dir;
-            let registrations = registration::load_dir(dir).await?;
+            let registrations = registration::load(&loaded).await?;
             print!("{}", RegistrationsReport::new(&registrations).to_toml()?);
+            for registration in registrations.catalog.iter() {
+                if registrations
+                    .catalog
+                    .deployments_of(registration.slug())
+                    .next()
+                    .is_none()
+                {
+                    eprintln!(
+                        "warning: registration {} has no eligible deployment",
+                        registration.slug()
+                    );
+                }
+            }
+            // `serve` refuses an entry that names no eligible deployment:
+            // fail on it here first.
+            if !loaded.selections_from_store() {
+                if loaded.selections.is_empty() {
+                    eprintln!(
+                        "warning: no [[selections]] entry: `fluent serve` needs at least one \
+                         of the deployments above"
+                    );
+                } else {
+                    ConfiguredSelections::new(&loaded.selections, &registrations.catalog)
+                        .context("applying [[selections]]")?;
+                }
+            }
 
             let total = registrations.catalog.len() + registrations.rejected.len();
             if total == 0 {
@@ -216,9 +248,10 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Command::Prepare {
             config,
             registration,
+            profile,
             tx,
             args,
-        } => prepare(&config, registration, tx, &args).await,
+        } => prepare(&config, registration, profile, tx, &args).await,
         Command::Serve { http, config, .. } => serve(&config, http).await,
         Command::Admin { command } => admin(command).await,
     }
@@ -254,7 +287,7 @@ async fn open_store(config: &Path) -> anyhow::Result<Store> {
 /// `http` until SIGTERM or Ctrl-C.
 async fn serve(config: &Path, http: bool) -> anyhow::Result<ExitCode> {
     let loaded = Config::load(config).with_context(|| format!("loading {}", config.display()))?;
-    let registrations = registration::load_dir(&loaded.registrations.dir).await?;
+    let registrations = registration::load(&loaded).await?;
     for rejected in &registrations.rejected {
         tracing::warn!(
             bundle = %rejected.bundle.display(),
@@ -273,13 +306,23 @@ async fn serve(config: &Path, http: bool) -> anyhow::Result<ExitCode> {
     // on the user's next `tools/list`.
     let (scoping, site): (Arc<dyn Scoping>, Option<Site>) = match (&store, &loaded.auth) {
         (Some(store), AuthConfig::Oidc { .. }) => {
-            tracing::info!("each user sees the registrations they selected");
+            tracing::info!("each user sees the deployments they selected");
             let site = Site::new(&loaded, store.clone(), Arc::clone(&catalog))
                 .context("configuring the site")?;
             let scoping = Arc::new(UserScopes::new(store.clone(), Arc::clone(&catalog)));
             (scoping, site)
         }
-        _ => (Arc::new(AllRegistrations::new(&catalog)), None),
+        _ => {
+            if loaded.selections_from_store() {
+                tracing::warn!(
+                    "this configuration's selections come from the store, which stdio does not \
+                     open: no deployment is visible"
+                );
+            }
+            let selections = ConfiguredSelections::new(&loaded.selections, &catalog)
+                .context("applying [[selections]]")?;
+            (Arc::new(selections), None)
+        }
     };
     let limits = &loaded.limits;
     let quota = store.map(|store| {
@@ -330,11 +373,13 @@ async fn serve(config: &Path, http: bool) -> anyhow::Result<ExitCode> {
 async fn prepare(
     config: &Path,
     registration: String,
+    profile: String,
     tx: String,
     args: &str,
 ) -> anyhow::Result<ExitCode> {
-    let loaded = Config::load(config).with_context(|| format!("loading {}", config.display()))?;
-    let registrations = registration::load_dir(&loaded.registrations.dir).await?;
+    let loaded =
+        Config::load_unselected(config).with_context(|| format!("loading {}", config.display()))?;
+    let registrations = registration::load(&loaded).await?;
     for rejected in &registrations.rejected {
         eprintln!(
             "warning: registration bundle {} rejected: {}",
@@ -355,6 +400,7 @@ async fn prepare(
             engine
                 .prepare(PrepareRequest {
                     registration,
+                    profile,
                     tx,
                     args,
                 })
@@ -383,16 +429,41 @@ struct RegistrationsReport {
 struct RegistrationRow {
     slug: String,
     protocol: String,
-    network: String,
-    profile: String,
-    revision: String,
     tii_digest: String,
     skill_digest: String,
     bundle: String,
-    /// Registry-sourced registrations only; last, because TOML writes tables
-    /// after plain values.
+    /// Registry-sourced registrations only. Tables come last, because TOML
+    /// writes them after plain values.
     #[serde(skip_serializing_if = "Option::is_none")]
     provenance: Option<ProvenanceRow>,
+    /// The eligible deployments, in profile order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    deployment: Vec<DeploymentRow>,
+    /// The profiles that are not eligible deployments, and why.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    ineligible: Vec<IneligibleRow>,
+}
+
+#[derive(Serialize)]
+struct DeploymentRow {
+    profile: String,
+    network: String,
+    revision: String,
+}
+
+#[derive(Serialize)]
+struct IneligibleRow {
+    profile: String,
+    reason: String,
+}
+
+impl From<&Ineligible> for IneligibleRow {
+    fn from(ineligible: &Ineligible) -> Self {
+        IneligibleRow {
+            profile: ineligible.profile.clone(),
+            reason: ineligible.reason.clone(),
+        }
+    }
 }
 
 /// Where a registry-sourced artifact came from. Recorded, not a verified
@@ -425,9 +496,6 @@ impl RegistrationsReport {
             .map(|r| RegistrationRow {
                 slug: r.slug().to_string(),
                 protocol: r.protocol_id(),
-                network: r.network().to_string(),
-                profile: r.profile().to_string(),
-                revision: r.revision().to_string(),
                 tii_digest: r.tii_digest().to_string(),
                 skill_digest: r.skill_digest().to_string(),
                 bundle: r.bundle().display().to_string(),
@@ -439,6 +507,21 @@ impl RegistrationsReport {
                     source_digest: p.source_digest.clone(),
                     source_revision: p.source_revision.clone(),
                 }),
+                deployment: loaded
+                    .catalog
+                    .deployments_of(r.slug())
+                    .map(|d| DeploymentRow {
+                        profile: d.profile().to_string(),
+                        network: d.network().to_string(),
+                        revision: d.revision().to_string(),
+                    })
+                    .collect(),
+                ineligible: loaded
+                    .catalog
+                    .ineligible(r.slug())
+                    .iter()
+                    .map(IneligibleRow::from)
+                    .collect(),
             })
             .collect();
         let rejected = loaded

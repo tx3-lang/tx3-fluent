@@ -83,8 +83,9 @@ by time, principal and tool.
 
 ## E1. Two-account isolation
 
-1. As A, sign in at `https://fluent.tx3.land`, enable `transfer_preprod` on
-   **Protocols**, and connect ChatGPT as **Connect** describes.
+1. As A, sign in at `https://fluent.tx3.land`, enable the transfer
+   registration's preprod deployment (`transfer/preprod`) on **Protocols**,
+   and connect ChatGPT as **Connect** describes.
 2. As B, sign in, enable nothing, and connect ChatGPT the same way (with a
    single ChatGPT account, switch as [Before you start](#before-you-start)
    describes).
@@ -102,10 +103,10 @@ A's has 3, and any call B makes to the transfer tool has outcome
 
 Run it as either account; the steps below use B.
 
-1. As B, enable `transfer_preprod` on **Protocols**.
+1. As B, enable the `transfer/preprod` deployment on **Protocols**.
 2. In ChatGPT's settings, refresh B's connector.
 3. Ask B's ChatGPT which Fluent tools it has.
-4. Disable `transfer_preprod` again and refresh.
+4. Disable `transfer/preprod` again and refresh.
 
 Expected: after step 2, B's connector lists `transfer_preprod_transfer`.
 After step 4, it no longer does. Each refresh is a `tools/list` section in the
@@ -125,7 +126,7 @@ addresses only when ChatGPT asks for them.
 
 Expected, for each:
 
-- ChatGPT calls `fluent_get_skill` for `transfer_preprod` before the transfer
+- ChatGPT calls `fluent_get_skill` for `transfer` before the transfer
   tool. It may call `fluent_inspect_address` to check an address's network.
 - It asks for anything missing (the sender, the receiver, the amount) instead
   of guessing, and converts ADA to lovelace (5 ADA is `5000000`).
@@ -142,10 +143,10 @@ Out of the spike's scope: the founder narrowed it to the transfer journey on
 2026-09-30. The Strike journey needs a hosted Strike bundle, and there is
 none: `open-tx3/strike-staking:0.2.0` is not published, so
 [`deploy/hosted/registrations`](../deploy/hosted/registrations) holds only
-`transfer_preprod`. Do not substitute another source or a mocked resolution.
+`transfer`. Do not substitute another source or a mocked resolution.
 
 When a Strike bundle is deployed, repeat [E3](#e3-transfer-journey) with Strike: A enables
-the Strike registration and asks ChatGPT to stake, add to a stake or withdraw
+a Strike deployment and asks ChatGPT to stake, add to a stake or withdraw
 a stake. ChatGPT must read the skill first, obtain the STRIKE balance and
 staking UTxO it declares as external dependencies from the user (or say it
 cannot), derive the owner's key hash with `fluent_inspect_address`, and
@@ -226,15 +227,16 @@ chooses them.
    `127.0.0.1:8080` with `public_url = "http://127.0.0.1:8080"` and the site
    disabled. Point `[auth]` at any issuer whose tokens you can mint, for
    example a local JWKS, and `audience` at `http://127.0.0.1:8080/mcp`.
-2. Select `transfer_preprod` for account A. Without the site, insert the
-   selection into the store with its current revision, which
-   `fluent registrations check` prints:
+2. Select the `transfer/preprod` deployment for account A. Without the site,
+   insert the selection into the store with the deployment's current
+   revision, which `fluent registrations check` prints in its
+   `[[registration.deployment]]` table:
 
    ```sh
    sqlite3 fluent.sqlite \
      "INSERT INTO users (sub, created_at) VALUES ('<A sub>', strftime('%s'));
-      INSERT INTO selections (sub, slug, revision, selected_at)
-      VALUES ('<A sub>', 'transfer_preprod', '<revision>', strftime('%s'));"
+      INSERT INTO selections (sub, slug, profile, revision, selected_at)
+      VALUES ('<A sub>', 'transfer', 'preprod', '<revision>', strftime('%s'));"
    ```
 
 3. Drive each item with Inspector's CLI, as A or B:

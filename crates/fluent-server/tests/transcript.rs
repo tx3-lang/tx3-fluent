@@ -32,7 +32,9 @@ fn stdio_config(dir: &Path, trp_url: &str) -> PathBuf {
     let bundles = fixtures().join("registrations/valid");
     let text = format!(
         "[registrations]\ndir = {}\n\n[networks.preprod]\ntrp_url = \"{trp_url}\"\n\n\
-         [auth]\nmode = \"none\"\n",
+         [auth]\nmode = \"none\"\n\n\
+         [[selections]]\nregistration = \"strike_staking\"\nprofile = \"preprod\"\n\n\
+         [[selections]]\nregistration = \"transfer\"\nprofile = \"preprod\"\n",
         toml::Value::String(bundles.display().to_string())
     );
     std::fs::write(&path, text).expect("write configuration");
@@ -58,7 +60,7 @@ async fn the_logs_render_a_transcript_without_argument_values() {
         json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
         json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}),
         json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
-            "name": "fluent_get_skill", "arguments": {"protocol": "transfer_preprod"}}}),
+            "name": "fluent_get_skill", "arguments": {"protocol": "transfer"}}}),
         json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {
             "name": "fluent_inspect_address", "arguments": {"address": RECEIVER}}}),
         json!({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {
@@ -159,7 +161,7 @@ async fn the_logs_render_a_transcript_without_argument_values() {
     assert!(text.contains("- Tools (6): `fluent_get_skill`, `fluent_inspect_address`, "));
     assert!(text.contains("\n## 4. `tools/call` · `transfer_preprod_transfer`\n\n- Time: "));
     assert!(text.contains(
-        "- Transaction: `transfer` of `transfer_preprod`\n\
+        "- Transaction: `transfer` of `transfer/preprod`\n\
          - Arguments: `middleman`, `quantity`, `receiver`, `sender`\n\
          - Outcome: `ok` in "
     ));

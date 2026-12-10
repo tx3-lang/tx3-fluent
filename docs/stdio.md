@@ -9,6 +9,18 @@ uses it. The configuration and bundles are the same as for HTTP; see
 listens nowhere, checks no credentials, keeps no daily quota and serves no
 site. `[limits]` still bound each call's duration and concurrency.
 
+The client sees the deployments `[[selections]]` lists, for example:
+
+```toml
+[[selections]]
+registration = "transfer"
+profile = "preprod"
+```
+
+A hosted configuration (`auth.mode = "oidc"` with a `[store]`) has no
+`[[selections]]`, because its users select deployments on the site; served
+over stdio it shows only the fixed tools, and says so in a warning.
+
 Install the binary from a checkout of this repository:
 
 ```sh
@@ -17,7 +29,9 @@ cargo install --locked --path crates/fluent-server
 
 Check the configuration and bundles first. A desktop client shows little of
 a server that fails to start, and every bundle rejected here is missing from
-its tool list:
+its tool list. The check also lists each registration's eligible deployments,
+the ones `[[selections]]` can name, and fails on an entry that names none of
+them, as `serve` would:
 
 ```sh
 fluent registrations check --config /path/to/fluent.toml
@@ -98,7 +112,7 @@ mode takes the server command first, then `--` and Inspector's options:
 npx @modelcontextprotocol/inspector --cli fluent serve --stdio --config fluent.toml \
   -- --method tools/list
 npx @modelcontextprotocol/inspector --cli fluent serve --stdio --config fluent.toml \
-  -- --method tools/call --tool-name fluent_get_skill --tool-arg protocol=transfer_preprod
+  -- --method tools/call --tool-name fluent_get_skill --tool-arg protocol=transfer
 ```
 
 ## Other clients

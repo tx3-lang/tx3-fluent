@@ -5,7 +5,7 @@ license: Apache-2.0
 protocol: open-tx3/transfer:0.1.1
 tii_digest: sha256:fc399e6e1f42a0f742c690be9adeaf942f5ad954636775f131ee3ff6bdeef793
 network: preprod
-revision: 1
+revision: 2
 dependencies:
   - id: wallet-address
     description: The user's own bech32 preprod address (addr_test1…), copied from their wallet. Fluent has no wallet connection and cannot look it up.

@@ -188,8 +188,11 @@ network, revision) and every other TII profile as a
 eligible deployment still loads, with a warning on stderr. A registry-sourced
 registration adds a `[registration.provenance]` table: `registry_url`, `ref`,
 `manifest_digest`, `skill_digest`, and, when the manifest has them,
-`source_digest` and `source_revision`. It exits non-zero when any bundle is rejected or the
-directory cannot be read.
+`source_digest` and `source_revision`. Without a user store it then checks
+`[[selections]]` as `serve` does: it fails when an entry names no eligible
+deployment, and warns when there is none, since the check is where you choose
+them. It exits non-zero when any bundle is rejected, a selection is
+ineligible or the directory cannot be read.
 
 ```sh
 fluent prepare --config fluent.toml \
@@ -203,8 +206,8 @@ transaction of the deployment `--registration`/`--profile` (see
 the `PreparedTransaction` envelope as JSON. On failure it prints
 `{"error": {"code", "message", "details"}}` instead (`details` only when there
 are some) and exits non-zero. Rejected bundles are reported on stderr and do
-not stop the others. `[[selections]]` does not limit it: any eligible
-deployment can be prepared. Nothing is signed or submitted.
+not stop the others. `[[selections]]` does not limit it, and may be absent:
+any eligible deployment can be prepared. Nothing is signed or submitted.
 
 ```sh
 fluent address inspect addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz
@@ -256,7 +259,9 @@ stdout carries only MCP messages. Rejected bundles are logged and do not stop th
 catalog whose tools cannot be built (see [Tool catalog](#tool-catalog)) stops
 the server at startup.
 
-Every client sees every loaded registration. The server lists the
+Every client sees the deployments `[[selections]]` lists (see
+[`[[selections]]`](#selections)); a configuration whose selections come from
+the store shows only the fixed tools over stdio. The server lists the
 [tool catalog](#tool-catalog) and calls a tool by name: a transaction tool
 prepares its transaction (see [Preparing transactions](#preparing-transactions)),
 `fluent_get_skill` returns the registration's skill (a `scope/name` must match
@@ -351,8 +356,10 @@ reads:
 The caller's `sub`, and `email` when the token has one, form its principal
 (`sub` is `token` in `token` mode). Each request is served as the principal
 its own token names. Fluent drops the `Authorization` header once the request
-is authenticated and never logs a token. Every principal still sees every
-loaded registration.
+is authenticated and never logs a token. Without a user store every
+principal sees the deployments `[[selections]]` lists; with `auth.mode =
+"oidc"` and a `[store]`, each user sees the deployments they selected on the
+[companion site](#companion-site).
 
 A request body may be at most 256 KiB (`413` otherwise). To guard against DNS
 rebinding, `/mcp` only answers a `Host` naming `localhost`, a loopback
@@ -550,9 +557,10 @@ store, made on the [companion site](#companion-site).
 | `registration` | slug | required | The registration's slug. |
 | `profile` | string | required | The TII profile of the deployment. |
 
-`serve` refuses to start when an entry names no eligible deployment, and its
-message lists the eligible ones. Repeated entries count once. `fluent
-prepare` ignores the table.
+`serve` and `registrations check` refuse an entry that names no eligible
+deployment, and their message lists the eligible ones. Repeated entries count
+once. `config check` requires the table but does not load the registrations;
+`fluent prepare` and `registrations check` load without it.
 
 ```toml
 [[selections]]

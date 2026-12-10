@@ -475,3 +475,171 @@ async fn profiles_that_are_not_eligible_deployments_are_unknown_protocols() {
     }
     assert!(requests(&server).await.is_empty());
 }
+
+/// A preprod `stakingscript`: only the preprod profile leaves it to the
+/// caller, since mainnet binds it.
+const PREPROD_STAKINGSCRIPT: &str = SENDER;
+
+#[tokio::test]
+async fn prepares_the_deployment_it_names_among_several() {
+    let server = resolver_answering(json!({
+        "jsonrpc": "2.0",
+        "id": "1",
+        "result": { "hash": TRANSFER_HASH, "tx": transfer_hex() }
+    }))
+    .await;
+    // Both networks are served, so `strike_staking` has two deployments and
+    // mainnet sorts first.
+    let text = format!(
+        r#"
+        [registrations]
+        dir = "unused"
+
+        [networks.mainnet]
+        trp_url = "{url}"
+
+        [networks.preprod]
+        trp_url = "{url}"
+
+        [auth]
+        mode = "none"
+
+        [[selections]]
+        registration = "strike_staking"
+        profile = "preprod"
+        "#,
+        url = server.uri()
+    );
+    let config = Config::from_toml_str(&text, std::iter::empty::<(String, String)>()).unwrap();
+    let catalog = catalog().await;
+    let engine = Engine::new(&config, &catalog);
+
+    let prepared = engine
+        .prepare(PrepareRequest {
+            registration: "strike_staking".into(),
+            profile: "preprod".into(),
+            tx: "withdraw_stake".into(),
+            args: json!({
+                "owner_pkh": "00",
+                "staking_utxo": "486c6c010d1518b1e032d2a288483fba55cee4f054b6e97f4e7eadeccb173768#1",
+                "stakingscript": PREPROD_STAKINGSCRIPT,
+                "staker": RECEIVER,
+                // Preprod binds no environment, so the caller supplies it.
+                "mint_policy_id": "aa",
+                "staking_policy_id": "bb",
+                "staking_asset_name": "cc",
+                "tracker_asset_name": "dd",
+                "strike_script_ref": "486c6c010d1518b1e032d2a288483fba55cee4f054b6e97f4e7eadeccb173768#2",
+            }),
+        })
+        .await
+        .unwrap();
+    let preprod = catalog.deployment("strike_staking", "preprod").unwrap();
+    let mainnet = catalog.deployment("strike_staking", "mainnet").unwrap();
+    assert_ne!(preprod.revision(), mainnet.revision());
+    assert_eq!(prepared.protocol.profile, "preprod");
+    assert_eq!(prepared.protocol.registration_revision, preprod.revision());
+    assert_eq!(prepared.network, "preprod");
+
+    let sent = requests(&server).await;
+    assert_eq!(sent.len(), 1);
+    let body: Value = sent[0].body_json().unwrap();
+    let args = body["params"]["args"].as_object().unwrap();
+    assert_eq!(
+        args.get("stakingscript").and_then(Value::as_str),
+        Some(PREPROD_STAKINGSCRIPT),
+        "{body}"
+    );
+    // The caller's environment travels, never mainnet's bound one.
+    for (key, value) in [
+        ("mint_policy_id", "aa"),
+        ("staking_policy_id", "bb"),
+        ("staking_asset_name", "cc"),
+        ("tracker_asset_name", "dd"),
+    ] {
+        assert_eq!(args.get(key).and_then(Value::as_str), Some(value), "{body}");
+    }
+}
+
+/// The transfer bundle with a `preview` profile that binds its own `tax`,
+/// written under the test target directory.
+async fn transfer_with_preview() -> Catalog {
+    use sha2::{Digest, Sha256};
+
+    let source = fixture("registrations/valid/transfer");
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("engine-preview");
+    let bundle = dir.join("transfer");
+    if dir.exists() {
+        fs::remove_dir_all(&dir).expect("clear the scratch bundle");
+    }
+    fs::create_dir_all(&bundle).expect("create the scratch bundle");
+    fs::copy(source.join("SKILL.md"), bundle.join("SKILL.md")).expect("copy the skill");
+
+    let tii = fs::read(source.join("protocol.tii")).expect("read the TII");
+    let mut tii: Value = serde_json::from_slice(&tii).expect("the TII is JSON");
+    tii["profiles"]["preview"] = json!({ "environment": { "tax": 7_000_000 }, "parties": {} });
+    let tii = serde_json::to_vec(&tii).expect("serialize the TII");
+    fs::write(bundle.join("protocol.tii"), &tii).expect("write the TII");
+
+    let manifest = fs::read_to_string(source.join("registration.toml")).expect("read the manifest");
+    let start = manifest
+        .find("sha256:")
+        .expect("the manifest pins a digest");
+    let digest = format!("sha256:{}", hex::encode(Sha256::digest(&tii)));
+    let manifest = format!("{}{digest}{}", &manifest[..start], &manifest[start + 71..]);
+    fs::write(bundle.join("registration.toml"), manifest).expect("write the manifest");
+
+    let loaded = load_dir(&dir).await.expect("the scratch bundle loads");
+    assert!(loaded.rejected.is_empty(), "{:?}", loaded.rejected);
+    loaded.catalog
+}
+
+#[tokio::test]
+async fn resolves_with_the_values_its_own_profile_binds() {
+    let server = resolver_answering(json!({
+        "jsonrpc": "2.0",
+        "id": "1",
+        "result": { "hash": TRANSFER_HASH, "tx": transfer_hex() }
+    }))
+    .await;
+    let text = format!(
+        r#"
+        [registrations]
+        dir = "unused"
+
+        [networks.preprod]
+        trp_url = "{url}"
+
+        [networks.preview]
+        trp_url = "{url}"
+
+        [auth]
+        mode = "none"
+
+        [[selections]]
+        registration = "transfer"
+        profile = "preview"
+        "#,
+        url = server.uri()
+    );
+    let config = Config::from_toml_str(&text, std::iter::empty::<(String, String)>()).unwrap();
+    let catalog = transfer_with_preview().await;
+    let deployments: Vec<_> = catalog.deployments().map(|d| d.id()).collect();
+    // `preview` is not the registration's first deployment.
+    assert_eq!(deployments, ["transfer/preprod", "transfer/preview"]);
+
+    let prepared = Engine::new(&config, &catalog)
+        .prepare(PrepareRequest {
+            registration: "transfer".into(),
+            profile: "preview".into(),
+            tx: "transfer".into(),
+            args: transfer_args(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(prepared.protocol.profile, "preview");
+    assert_eq!(prepared.network, "preview");
+
+    let body: Value = requests(&server).await[0].body_json().unwrap();
+    assert_eq!(body["params"]["args"]["tax"], 7_000_000, "{body}");
+}

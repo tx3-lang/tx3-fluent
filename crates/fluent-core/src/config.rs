@@ -301,6 +301,16 @@ impl Config {
         Self::load_with_env(path, process_env())
     }
 
+    /// Loads `path` like [`Config::load`], but without requiring
+    /// `[[selections]]`: for commands that read registrations without serving
+    /// them, such as `prepare` and `registrations check`.
+    pub fn load_unselected(path: impl AsRef<Path>) -> Result<Self, ConfigError> {
+        let text = read_text(path.as_ref())?;
+        let config = Self::parse(&text, process_env())?;
+        config.check(false)?;
+        Ok(config)
+    }
+
     /// Loads `path` with overrides and secrets from `env` instead of the
     /// process environment.
     pub fn load_with_env<I, K, V>(path: impl AsRef<Path>, env: I) -> Result<Self, ConfigError>
@@ -309,17 +319,25 @@ impl Config {
         K: Into<String>,
         V: Into<String>,
     {
-        let path = path.as_ref();
-        let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Read {
-            path: path.to_path_buf(),
-            source,
-        })?;
-        Self::from_toml_str(&text, env)
+        Self::from_toml_str(&read_text(path.as_ref())?, env)
     }
 
     /// Parses TOML `text`, applies overrides and reads secrets from `env`, then
     /// validates the result.
     pub fn from_toml_str<I, K, V>(text: &str, env: I) -> Result<Self, ConfigError>
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: Into<String>,
+        V: Into<String>,
+    {
+        let config = Self::parse(text, env)?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Parses TOML `text`, applies overrides and reads secrets from `env`,
+    /// without validating the result.
+    fn parse<I, K, V>(text: &str, env: I) -> Result<Self, ConfigError>
     where
         I: IntoIterator<Item = (K, V)>,
         K: Into<String>,
@@ -339,12 +357,17 @@ impl Config {
         for secret in config.secrets_mut() {
             secret.resolve(&env);
         }
-        config.validate()?;
         Ok(config)
     }
 
     /// Checks the rules the types alone cannot express.
     pub fn validate(&self) -> Result<(), ConfigError> {
+        self.check(true)
+    }
+
+    /// Checks every rule; `[[selections]]` may be absent unless
+    /// `require_selections`.
+    fn check(&self, require_selections: bool) -> Result<(), ConfigError> {
         let mut problems = Vec::new();
 
         if let Some(url) = &self.server.public_url {
@@ -423,7 +446,7 @@ impl Config {
                         .to_string(),
                 );
             }
-        } else if self.selections.is_empty() {
+        } else if require_selections && self.selections.is_empty() {
             problems.push(
                 "at least one [[selections]] entry is required unless auth.mode = \"oidc\" \
                  with a [store]"
@@ -547,6 +570,14 @@ impl Config {
         .flatten();
         server.into_iter().chain(networks).chain(auth).chain(site)
     }
+}
+
+/// Reads the configuration file at `path`.
+fn read_text(path: &Path) -> Result<String, ConfigError> {
+    std::fs::read_to_string(path).map_err(|source| ConfigError::Read {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 fn process_env() -> impl Iterator<Item = (String, String)> {
@@ -998,6 +1029,10 @@ mod tests {
                  a [store]"
             ]
         );
+        // Commands that do not serve, such as `prepare`, load it anyway.
+        let unselected = Config::parse(&without, NO_ENV).unwrap();
+        unselected.check(false).unwrap();
+        assert!(unselected.selections.is_empty());
 
         let config = Config::from_toml_str(MINIMAL, NO_ENV).unwrap();
         assert_eq!(

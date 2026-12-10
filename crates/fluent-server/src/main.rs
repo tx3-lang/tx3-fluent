@@ -201,8 +201,8 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Command::Registrations {
             command: RegistrationsCommand::Check { config },
         } => {
-            let loaded =
-                Config::load(&config).with_context(|| format!("loading {}", config.display()))?;
+            let loaded = Config::load_unselected(&config)
+                .with_context(|| format!("loading {}", config.display()))?;
             let dir = &loaded.registrations.dir;
             let registrations = registration::load(&loaded).await?;
             print!("{}", RegistrationsReport::new(&registrations).to_toml()?);
@@ -217,6 +217,19 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                         "warning: registration {} has no eligible deployment",
                         registration.slug()
                     );
+                }
+            }
+            // `serve` refuses an entry that names no eligible deployment:
+            // fail on it here first.
+            if !loaded.selections_from_store() {
+                if loaded.selections.is_empty() {
+                    eprintln!(
+                        "warning: no [[selections]] entry: `fluent serve` needs at least one \
+                         of the deployments above"
+                    );
+                } else {
+                    ConfiguredSelections::new(&loaded.selections, &registrations.catalog)
+                        .context("applying [[selections]]")?;
                 }
             }
 
@@ -364,7 +377,8 @@ async fn prepare(
     tx: String,
     args: &str,
 ) -> anyhow::Result<ExitCode> {
-    let loaded = Config::load(config).with_context(|| format!("loading {}", config.display()))?;
+    let loaded =
+        Config::load_unselected(config).with_context(|| format!("loading {}", config.display()))?;
     let registrations = registration::load(&loaded).await?;
     for rejected in &registrations.rejected {
         eprintln!(

@@ -171,10 +171,16 @@ const SELECT_TRANSFER: &str =
 
 /// Writes a minimal configuration reading registrations from `dir`.
 fn config_for(name: &str, dir: &Path) -> PathBuf {
+    config_selecting(name, dir, SELECT_TRANSFER)
+}
+
+/// Writes a minimal configuration reading registrations from `dir`, with
+/// `selections` as its `[[selections]]` tables.
+fn config_selecting(name: &str, dir: &Path, selections: &str) -> PathBuf {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.toml"));
     let text = format!(
         "[registrations]\ndir = {}\n\n[networks.preprod]\ntrp_url = \"https://trp.example\"\n\n\
-         [auth]\nmode = \"none\"\n\n{SELECT_TRANSFER}",
+         [auth]\nmode = \"none\"\n\n{selections}",
         toml::Value::String(dir.display().to_string())
     );
     std::fs::write(&path, text).expect("write configuration");
@@ -298,7 +304,8 @@ fn registrations_check_prints_each_registration_and_its_deployments() {
 #[test]
 fn registrations_check_warns_about_a_registration_without_deployments() {
     let dir = registrations("no_eligible");
-    let (output, report) = check_registrations(&config_for("registrations-no-eligible", &dir));
+    let (output, report) =
+        check_registrations(&config_selecting("registrations-no-eligible", &dir, ""));
     assert!(output.status.success(), "{}", stderr(&output));
     let printed = rows(&report, "registration");
     assert_eq!(printed.len(), 1, "{report}");
@@ -311,9 +318,67 @@ fn registrations_check_warns_about_a_registration_without_deployments() {
 }
 
 #[test]
+fn registrations_check_loads_without_selections() {
+    let config = config_selecting("registrations-unselected", &registrations("valid"), "");
+    let (output, report) = check_registrations(&config);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(rows(&report, "registration").len(), 2, "{report}");
+    assert!(
+        stderr(&output).contains("warning: no [[selections]] entry"),
+        "{}",
+        stderr(&output)
+    );
+
+    // `config check` and `serve` still require one.
+    let path = config.to_str().unwrap();
+    for args in [
+        vec!["config", "check", "--config", path],
+        vec!["serve", "--stdio", "--config", path],
+    ] {
+        let output = fluent(&args, &[]);
+        assert!(!output.status.success(), "{args:?}");
+        assert!(
+            stderr(&output).contains("at least one [[selections]] entry is required"),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+    }
+}
+
+#[test]
+fn registrations_check_refuses_a_selection_that_names_no_eligible_deployment() {
+    for (name, selection) in [
+        ("registrations-misspelt", ("transfer", "preprd")),
+        ("registrations-old-slug", ("transfer_preprod", "preprod")),
+        ("registrations-unserved", ("strike_staking", "mainnet")),
+    ] {
+        let selections = format!(
+            "[[selections]]\nregistration = \"{}\"\nprofile = \"{}\"\n",
+            selection.0, selection.1
+        );
+        let config = config_selecting(name, &registrations("valid"), &selections);
+        let (output, report) = check_registrations(&config);
+        assert!(!output.status.success(), "{selection:?}");
+        // The report still lists the eligible deployments to choose from.
+        assert_eq!(rows(&report, "registration").len(), 2, "{report}");
+        let err = stderr(&output);
+        let id = format!("{}/{}", selection.0, selection.1);
+        assert!(
+            err.contains(&format!("registration {id} is unavailable")),
+            "{err}"
+        );
+        assert!(
+            err.contains("eligible: strike_staking/preprod, transfer/preprod"),
+            "{err}"
+        );
+    }
+}
+
+#[test]
 fn registrations_check_prints_rejections_and_fails() {
     let dir = registrations("invalid");
-    let (output, report) = check_registrations(&config_for("registrations-invalid", &dir));
+    let (output, report) =
+        check_registrations(&config_selecting("registrations-invalid", &dir, ""));
     assert!(!output.status.success());
     assert!(!report.contains_key("registration"), "{report}");
     assert!(
@@ -574,6 +639,17 @@ fn prepare_prints_errors_as_json_and_fails() {
         "{message}"
     );
     assert!(!message.contains("12345"), "{message}");
+}
+
+#[test]
+fn prepare_loads_without_selections() {
+    // The request reaches argument validation, past loading the configuration.
+    let config = config_selecting("prepare-unselected", &registrations("valid"), "");
+    let mut args = transfer_args();
+    args["tax"] = serde_json::json!(1);
+    let (output, printed) = prepare(&config, ("transfer", "preprod"), &args.to_string());
+    assert!(!output.status.success());
+    assert_eq!(printed["error"]["code"], "invalid_arguments", "{printed}");
 }
 
 /// A configuration serving the valid fixture bundles on `listen`, with

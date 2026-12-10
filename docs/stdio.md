@@ -30,7 +30,8 @@ cargo install --locked --path crates/fluent-server
 Check the configuration and bundles first. A desktop client shows little of
 a server that fails to start, and every bundle rejected here is missing from
 its tool list. The check also lists each registration's eligible deployments,
-the ones `[[selections]]` can name:
+the ones `[[selections]]` can name, and fails on an entry that names none of
+them, as `serve` would:
 
 ```sh
 fluent registrations check --config /path/to/fluent.toml

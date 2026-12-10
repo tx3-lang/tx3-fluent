@@ -118,7 +118,7 @@ JSON logs on stderr contain and never contain.
   the new tag.
 - **Roll back**: deploy the previous tag together with the registration
   bundles it shipped with, and run `registrations check` with that image and
-  those bundles first. An older image may not read newer bundles (one from
-  before artifact skills needs a `SKILL.md`), and it serves what it can while
-  `/healthz` stays up. A store migrated by a newer version may not open with
+  those bundles first. An older image may not read newer bundles: an image
+  from before artifact skills rejects a registry bundle without a
+  `SKILL.md`, and serves the rest while `/healthz` stays up. A store migrated by a newer version may not open with
   an older one; restore the backup taken before the upgrade if it does not.

@@ -1,0 +1,20 @@
+# open-tx3/partner-chain-gov 0.1.1, pinned to the artifact published from
+# open-tx3/acme-protocols tag partner-chain-gov-v0.1.1 (c6d4704206757fc36ee224405e9fdbcfb5edaf4b):
+# https://tx3.land/protocol/open-tx3/partner-chain-gov
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "partner_chain_gov"
+
+[protocol]
+scope = "open-tx3"
+name = "partner-chain-gov"
+version = "0.1.1"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/partner-chain-gov:0.1.1"
+manifest_digest = "sha256:c5e5c8972ed39e7716ccf1e60237946cde1fefc5714c794779d1fa3630f96a10"
+
+[artifact]
+tii_digest = "sha256:dc52831cd0e717b0ed471bb8d4792cbb6ace4554d838a64ba2cc6931c1d95d02"

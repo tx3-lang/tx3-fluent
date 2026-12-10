@@ -1,0 +1,20 @@
+# open-tx3/dano-clmm 0.1.1, pinned to the artifact published from
+# open-tx3/dano-protocols tag v0.1.1 (fac5120a02ba15c7394860cf8c8034326627d9ca):
+# https://tx3.land/protocol/open-tx3/dano-clmm
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "dano_clmm"
+
+[protocol]
+scope = "open-tx3"
+name = "dano-clmm"
+version = "0.1.1"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/dano-clmm:0.1.1"
+manifest_digest = "sha256:b282fff3a30997ff89e9e50dc05d30408c06d66418d97e2857a64ff499fa3823"
+
+[artifact]
+tii_digest = "sha256:d976d99a2cd1e5c4b9798ab576f82fb173d783e8374386274bc5902f2dd22c7d"

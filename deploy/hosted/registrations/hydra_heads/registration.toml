@@ -1,0 +1,20 @@
+# open-tx3/hydra-heads 0.0.1, pinned to the artifact published from
+# open-tx3/acme-protocols tag hydra-heads-v0.0.1 (c6d4704206757fc36ee224405e9fdbcfb5edaf4b):
+# https://tx3.land/protocol/open-tx3/hydra-heads
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "hydra_heads"
+
+[protocol]
+scope = "open-tx3"
+name = "hydra-heads"
+version = "0.0.1"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/hydra-heads:0.0.1"
+manifest_digest = "sha256:87f07720dec491bf08dc1a6838f699f98e04f0c6e31ec18299f056c64cdb230b"
+
+[artifact]
+tii_digest = "sha256:5e353f69e5c77d835a1b695935cc7751186d5951bd9ff3e2f5947b54ff7731f8"

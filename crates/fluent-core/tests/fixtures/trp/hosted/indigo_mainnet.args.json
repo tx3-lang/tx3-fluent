@@ -1,0 +1,10 @@
+{
+  "user": "addr1q83lj8t4upmuesy6cffz8gm2utq9pdtspxzcxq0rtekdr0z5gl2733dgyt7fael74nyc4llpu5vt2w2m43243drt8ehsf9na2v",
+  "owner_pkh": "e3f91d75e077ccc09ac25223a36ae2c050b57009858301e35e6cd1bc",
+  "indy_amount": 1000000000,
+  "manager_utxo": "d7f6c8b556853a614a5ded89e12c1b12eef8872191b730f5f809e2cf3d0d14d1#0",
+  "old_total_stake": 12074675960776,
+  "current_snapshot_ada": 1423157470784,
+  "cdpuseraddr": "addr1z9uv08h5qmdsq9u92upnpqq2xf0f6e9xuk0f5aj28k3t709fm42n05s46eyd7mdsvhdlg2hq4sg8vgvped8w7mlq65gqteavlt",
+  "feedvalidator": "stake179xtjpa0nrq76hhf7fgkjxsweyyl9gnttqldyu0j4z99tjcfhtkty"
+}

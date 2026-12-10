@@ -1,0 +1,12 @@
+{
+  "user": "addr1q89hkn3ppyjp904dqdn8g26q9zsnclzlu8dquk67c6zv4das2hu5cuh44qsavga9u387q27r8u02z2zgffus2ggmtv0shjncd5",
+  "orderscript": "addr1z8v3gwkxx3emz73pt5dhfpxlk6kxkjsqqkltpcn2djsze94s2hu5cuh44qsavga9u387q27r8u02z2zgffus2ggmtv0ssz3k73",
+  "user_pkh": "cb7b4e21092412bead0366742b4028a13c7c5fe1da0e5b5ec684cab7",
+  "user_stake_key": "b055f94c72f5a821d623a5e44fe02bc33f1ea128484a7905211b5b1f",
+  "token_policy": "c4dd822c92c486a06933042c49e0f4e0a0440907420d9743321f4105",
+  "token_name": "5468652052616e6368204d6173636f74",
+  "empty_bytes": "",
+  "ada_input": 69000000,
+  "total_escrow_ada": 71600000,
+  "deadline_ms": 1776527736335
+}

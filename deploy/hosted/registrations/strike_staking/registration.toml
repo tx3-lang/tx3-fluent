@@ -1,0 +1,20 @@
+# open-tx3/strike-staking 0.2.0, pinned to the artifact published from
+# open-tx3/strike-protocols tag strike-staking-v0.2.0 (05edbcc13a3783f9a4345502a7f970af2a6089c0):
+# https://tx3.land/protocol/open-tx3/strike-staking
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "strike_staking"
+
+[protocol]
+scope = "open-tx3"
+name = "strike-staking"
+version = "0.2.0"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/strike-staking:0.2.0"
+manifest_digest = "sha256:2e7f199fbe61a9112ebcbc5a2434ed3d50923dea19e7144eb4a3f0a0aff9d3d7"
+
+[artifact]
+tii_digest = "sha256:7933dfc2b590de3a2d154f1dbfac93947e2c63e71f8f614b6b135bfaa4e98e30"

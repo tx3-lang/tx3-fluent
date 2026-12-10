@@ -1,0 +1,12 @@
+{
+  "participant": "addr_test1qqlvrc0rmasuq0hmhacd2snxp9mx7w2j0gzgjnley7tj8ne7c8s78hmpcql0h0ms64pxvztkduu4y7sy398ljfuhy08s335tt7",
+  "depositscript": "addr_test1wqzrpsd0hdcyppdex67hl4fskhr8gqyupwzl6x884py54kqh56v08",
+  "head_id": "6b4096a7c45383064b0531a126c456912d2d2b2ab5ebc4f93aac7a94",
+  "deadline": 1796321266000,
+  "deposit_cbor": "a1825820cd1342dfc6388c31c57876b1448565690fc62abd0c74b2f45e02b637ab7d3f4401a2005839003ec1e1e3df61c03efbbf70d5426609766f39527a04894ff9279723cf3ec1e1e3df61c03efbbf70d5426609766f39527a04894ff9279723cf011a00895440",
+  "deposit_lovelace": 9000000,
+  "deposit_utxo_lovelace": 2000000,
+  "commitscript": "addr_test1qqlvrc0rmasuq0hmhacd2snxp9mx7w2j0gzgjnley7tj8ne7c8s78hmpcql0h0ms64pxvztkduu4y7sy398ljfuhy08s335tt7",
+  "headscript": "addr_test1qqlvrc0rmasuq0hmhacd2snxp9mx7w2j0gzgjnley7tj8ne7c8s78hmpcql0h0ms64pxvztkduu4y7sy398ljfuhy08s335tt7",
+  "initialscript": "addr_test1qqlvrc0rmasuq0hmhacd2snxp9mx7w2j0gzgjnley7tj8ne7c8s78hmpcql0h0ms64pxvztkduu4y7sy398ljfuhy08s335tt7"
+}

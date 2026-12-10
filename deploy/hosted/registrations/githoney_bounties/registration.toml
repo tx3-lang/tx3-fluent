@@ -1,0 +1,20 @@
+# open-tx3/githoney-bounties 0.1.1, pinned to the artifact published from
+# open-tx3/githoney-protocols tag githoney-bounties-v0.1.1 (02a526385b6abb90a8a82dd9f4b47527b7b5335b):
+# https://tx3.land/protocol/open-tx3/githoney-bounties
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "githoney_bounties"
+
+[protocol]
+scope = "open-tx3"
+name = "githoney-bounties"
+version = "0.1.1"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/githoney-bounties:0.1.1"
+manifest_digest = "sha256:7961c0f6da2cbd119d8a9b80c2e44d710ffaa1cdc39efcf8c0b267f9ff3362a9"
+
+[artifact]
+tii_digest = "sha256:0b450fee94be903ad4c864fb32a9846d50a8906a32828fe41bea38e71c8b203a"

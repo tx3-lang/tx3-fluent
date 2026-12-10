@@ -1,0 +1,20 @@
+# open-tx3/fluid-aquarium 0.1.1, pinned to the artifact published from
+# open-tx3/fluid-protocols tag fluid-aquarium-v0.1.1 (15a1cb2d29952bafe3a9140c671c2736f80c8a2a):
+# https://tx3.land/protocol/open-tx3/fluid-aquarium
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "fluid_aquarium"
+
+[protocol]
+scope = "open-tx3"
+name = "fluid-aquarium"
+version = "0.1.1"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/fluid-aquarium:0.1.1"
+manifest_digest = "sha256:3c10010f7c8ef76367ed0691f01c413272bdc163a1f92bc24800aeb9677bc8ad"
+
+[artifact]
+tii_digest = "sha256:8802fcf6bb68338d21af1802543b42e43e873f8a349739d30134f888afc7083a"

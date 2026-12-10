@@ -1,0 +1,818 @@
+{
+  "components": {
+    "schemas": {
+      "PermissionedCandidate": {
+        "properties": {
+          "aura_public_key": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes"
+          },
+          "grandpa_public_key": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes"
+          },
+          "sidechain_public_key": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes"
+          }
+        },
+        "required": [
+          "sidechain_public_key",
+          "aura_public_key",
+          "grandpa_public_key"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "environment": {
+    "properties": {
+      "candidate_key": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Private key for candidate address operations"
+      },
+      "committee_candidate_validator_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Hash of committee candidates validator script"
+      },
+      "committee_candidate_validator_script": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Validator script controlling candidate registrations"
+      },
+      "d_parameter_asset_name": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Asset name for D-parameter tokens"
+      },
+      "d_parameter_policy_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Policy ID for D-parameter authentication tokens"
+      },
+      "d_parameter_policy_script": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Policy script for D-parameter token operations"
+      },
+      "d_parameter_script_id": {
+        "description": "Numeric identifier for D-parameter operations",
+        "type": "integer"
+      },
+      "d_parameter_validator_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Hash of D-parameter validator script"
+      },
+      "d_parameter_validator_script": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Validator script controlling D-parameter UTxOs"
+      },
+      "governance_asset_name": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Token name for governance tokens (typically \"Version oracle\")"
+      },
+      "governance_policy_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Hash of the governance policy for token validation"
+      },
+      "governance_policy_script": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Multi-signature governance policy script bytecode"
+      },
+      "governance_policy_utxoref": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "UTxO reference containing governance policy script"
+      },
+      "governance_utxoref": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Current governance UTxO reference for authority validation"
+      },
+      "governed_map_asset_name": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Asset name for governed map entry tokens"
+      },
+      "governed_map_policy_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Policy ID for minting/burning map entry tokens"
+      },
+      "governed_map_policy_script": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Policy script for governed map token operations"
+      },
+      "governed_map_script_id": {
+        "description": "Numeric identifier for governed map operations in redeemers",
+        "type": "integer"
+      },
+      "governed_map_utxoref": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Reference UTxO for governed map operations"
+      },
+      "governed_map_validator_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Hash of the governed map validator script"
+      },
+      "governed_map_validator_script": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Validator script controlling map entry UTxOs"
+      },
+      "governed_map_validator_utxoref": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Reference UTxO for governed map validator script"
+      },
+      "illiquid_circulation_supply_authority_token_asset_name": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Asset name for ICS authority tokens"
+      },
+      "illiquid_circulation_supply_authority_token_policy_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Policy ID for ICS authority tokens"
+      },
+      "illiquid_circulation_supply_authority_token_policy_script": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Policy script for ICS authority"
+      },
+      "illiquid_circulation_supply_authority_token_policy_version_utxo": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Version reference for ICS authority policy"
+      },
+      "illiquid_circulation_supply_validator_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Hash of ICS validator script"
+      },
+      "illiquid_circulation_supply_validator_script": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Validator script for ICS operations"
+      },
+      "illiquid_circulation_supply_validator_version_utxo": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Version reference for ICS validator"
+      },
+      "initial_incentive": {
+        "description": "Initial incentive amount for reward distribution",
+        "type": "integer"
+      },
+      "multi_sig_policy_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Cryptographic hash of the multi-signature policy for verification"
+      },
+      "payment_key": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Private key for payment address transaction signing"
+      },
+      "permissioned_candidates_asset_name": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Asset name for permissioned candidates tokens"
+      },
+      "permissioned_candidates_policy_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Policy ID for permissioned candidates tokens"
+      },
+      "permissioned_candidates_policy_script": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Policy script for candidate list operations"
+      },
+      "permissioned_candidates_validator_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Hash of permissioned candidates validator"
+      },
+      "permissioned_candidates_validator_script": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Validator script controlling candidate list"
+      },
+      "reserve_auth_asset_name": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Asset name for reserve authorization tokens"
+      },
+      "reserve_auth_policy_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Policy ID for reserve authorization tokens"
+      },
+      "reserve_auth_policy_script": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Policy script for reserve authentication"
+      },
+      "reserve_auth_policy_version_utxo": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Version reference for reserve auth policy"
+      },
+      "reserve_validator_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Hash of reserve management validator script"
+      },
+      "reserve_validator_script": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Validator script controlling reserve UTxOs"
+      },
+      "reserve_validator_version_utxo": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Version reference for reserve validator"
+      },
+      "reward_token_asset_name": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Asset name of the reward token for distribution"
+      },
+      "reward_token_policy_id": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Policy ID of the reward token being managed"
+      },
+      "version_oracle_asset_name": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Asset name for version oracle governance tokens"
+      },
+      "version_oracle_policy_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Policy ID for minting/burning version oracle tokens"
+      },
+      "version_oracle_policy_script": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Script bytecode for version oracle token policy"
+      },
+      "version_oracle_validator_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Hash of the version oracle validator script"
+      },
+      "version_oracle_validator_script": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Validator script controlling governance UTxOs"
+      },
+      "vesting_function_hash": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Cryptographic hash of the vesting calculation function"
+      }
+    },
+    "required": [
+      "governance_utxoref",
+      "governance_asset_name",
+      "governance_policy_script",
+      "governed_map_script_id",
+      "multi_sig_policy_hash",
+      "governance_policy_hash",
+      "governance_policy_utxoref",
+      "version_oracle_policy_hash",
+      "version_oracle_policy_script",
+      "version_oracle_validator_script",
+      "version_oracle_validator_hash",
+      "version_oracle_asset_name",
+      "governed_map_validator_utxoref",
+      "governed_map_validator_hash",
+      "governed_map_validator_script",
+      "governed_map_utxoref",
+      "governed_map_policy_hash",
+      "governed_map_policy_script",
+      "governed_map_asset_name",
+      "d_parameter_validator_hash",
+      "d_parameter_policy_hash",
+      "d_parameter_validator_script",
+      "d_parameter_policy_script",
+      "d_parameter_asset_name",
+      "d_parameter_script_id",
+      "payment_key",
+      "candidate_key",
+      "committee_candidate_validator_hash",
+      "committee_candidate_validator_script",
+      "permissioned_candidates_validator_hash",
+      "permissioned_candidates_validator_script",
+      "permissioned_candidates_policy_hash",
+      "permissioned_candidates_policy_script",
+      "permissioned_candidates_asset_name",
+      "reserve_validator_hash",
+      "reserve_validator_script",
+      "reserve_auth_policy_hash",
+      "reserve_auth_policy_script",
+      "reserve_auth_asset_name",
+      "reserve_auth_policy_version_utxo",
+      "reserve_validator_version_utxo",
+      "illiquid_circulation_supply_validator_hash",
+      "illiquid_circulation_supply_validator_script",
+      "illiquid_circulation_supply_validator_version_utxo",
+      "illiquid_circulation_supply_authority_token_policy_hash",
+      "illiquid_circulation_supply_authority_token_policy_script",
+      "illiquid_circulation_supply_authority_token_asset_name",
+      "illiquid_circulation_supply_authority_token_policy_version_utxo",
+      "reward_token_policy_id",
+      "reward_token_asset_name",
+      "vesting_function_hash",
+      "initial_incentive"
+    ],
+    "type": "object"
+  },
+  "parties": {
+    "candidate_address": {
+      "description": "SPO address — used by stake pool operators to register or update their candidate status"
+    },
+    "committee_candidate_validator_address": {
+      "description": "Script address managing registered validator candidate registrations"
+    },
+    "d_parameter_validator_address": {
+      "description": "Script address controlling candidate limit parameters (D-parameters)"
+    },
+    "governed_map_validator_address": {
+      "description": "Script address controlling governed key-value storage with governance oversight"
+    },
+    "illiquid_circulation_supply_validator_address": {
+      "description": "Script address controlling illiquid token supply and vesting operations"
+    },
+    "payment_address": {
+      "description": "Primary funding address for transaction fees and change collection"
+    },
+    "permissioned_candidates_validator_address": {
+      "description": "Script address controlling pre-approved validator candidate lists"
+    },
+    "reserve_validator_address": {
+      "description": "Script address managing token reserves and distribution mechanisms"
+    },
+    "version_oracle_validator_address": {
+      "description": "Script address managing governance tokens and authority verification"
+    }
+  },
+  "profiles": {
+    "local": {
+      "environment": {},
+      "parties": {}
+    },
+    "mainnet": {
+      "environment": {},
+      "parties": {}
+    },
+    "preprod": {
+      "environment": {},
+      "parties": {}
+    },
+    "preview": {
+      "environment": {},
+      "parties": {}
+    }
+  },
+  "protocol": {
+    "name": "partner-chain-gov",
+    "scope": "open-tx3",
+    "version": "0.1.1"
+  },
+  "tii": {
+    "version": "v1beta0"
+  },
+  "transactions": {
+    "create_reserve": {
+      "description": "Create Token Reserve for Controlled Distribution\n==============================================\nEstablishes a new token reserve system for managing reward distribution and vesting.\nCreates the complete infrastructure for controlled token release mechanisms.\n\nTransaction Flow:\n1. References multiple script versions for validation and minting authorization\n2. Mints essential tokens: Reserve Auth, Governance, and ICS Authority tokens\n3. Creates primary reserve UTxO with initial token deposits and configuration\n4. Creates multiple ICS (Illiquid Circulation Supply) UTxOs for token management\n5. Establishes vesting function and reward distribution parameters\n\nSecurity Requirements:\n- Must have valid governance authorization for reserve creation\n- Reserve auth token provides exclusive control over reserve operations\n- ICS authority tokens control illiquid supply management\n- Vesting function hash must be cryptographically secure\n\nToken Management:\n- Deposits specified reward tokens into the reserve for distribution\n- Creates multiple ICS UTxOs for granular token release control\n- Establishes mathematical vesting function for time-based releases\n\nParameters:\n- reward_tokens_amount: Initial amount of reward tokens to deposit\n- total_accrued_function_script_hash: Hash of the vesting calculation function\n- ics_initial_utxos_amount: Number of ICS UTxOs to create for management\n\nPost-Conditions:\n- Reserve is operational and ready for token distribution\n- Vesting mechanism is configured and functional\n- ICS system is initialized for controlled token releases\n- Governance has authority over reserve configuration changes",
+      "params": {
+        "properties": {
+          "ics_initial_utxos_amount": {
+            "description": "Number of ICS UTxOs to create for token management",
+            "type": "integer"
+          },
+          "reward_tokens_amount": {
+            "description": "Initial reward token deposit amount",
+            "type": "integer"
+          },
+          "total_accrued_function_script_hash": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Hash of the V-function for vesting calculations"
+          }
+        },
+        "required": [
+          "reward_tokens_amount",
+          "total_accrued_function_script_hash",
+          "ics_initial_utxos_amount"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657384a1694576616c506172616da16b45787065637456616c7565827820726573657276655f617574685f706f6c6963795f76657273696f6e5f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c756582781e726573657276655f76616c696461746f725f76657273696f6e5f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c75658272676f7665726e616e63655f7574786f726566675574786f526566a1694576616c506172616da16b45787065637456616c756582783f696c6c69717569645f63697263756c6174696f6e5f737570706c795f617574686f726974795f746f6b656e5f706f6c6963795f76657273696f6e5f7574786f675574786f52656666696e7075747381a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582767265776172645f746f6b656e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582777265776172645f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c756582747265776172645f746f6b656e735f616d6f756e7463496e7463726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747383a46761646472657373a1694576616c506172616da16b45787065637456616c7565827819726573657276655f76616c696461746f725f61646472657373674164647265737365646174756da1644c69737483a1644c69737482a1694576616c506172616da16b45787065637456616c756582767265776172645f746f6b656e5f706f6c6963795f6964654279746573a1694576616c506172616da16b45787065637456616c756582777265776172645f746f6b656e5f61737365745f6e616d65654279746573a1644c69737482a1694576616c506172616da16b45787065637456616c7565827822746f74616c5f616363727565645f66756e6374696f6e5f7363726970745f68617368654279746573a1664e756d62657200a1644c69737481a1664e756d6265720066616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818726573657276655f617574685f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277726573657276655f617574685f61737365745f6e616d6565427974657366616d6f756e74a1664e756d62657201a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582767265776172645f746f6b656e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582777265776172645f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c756582747265776172645f746f6b656e735f616d6f756e7463496e74a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c756582782d696c6c69717569645f63697263756c6174696f6e5f737570706c795f76616c696461746f725f61646472657373674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c64738066616d6f756e74a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827837696c6c69717569645f63697263756c6174696f6e5f737570706c795f617574686f726974795f746f6b656e5f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565827836696c6c69717569645f63697263756c6174696f6e5f737570706c795f617574686f726974795f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1664e756d62657201a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657201686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582767265776172645f746f6b656e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582777265776172645f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c756582747265776172645f746f6b656e735f616d6f756e7463496e7463726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582767265776172645f746f6b656e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582777265776172645f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c756582747265776172645f746f6b656e735f616d6f756e7463496e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658276676f7665726e616e63655f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658275676f7665726e616e63655f61737365745f6e616d6565427974657366616d6f756e74a1664e756d62657201686f7074696f6e616cf46876616c6964697479f6656d696e747383a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818726573657276655f617574685f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277726573657276655f617574685f61737365745f6e616d6565427974657366616d6f756e74a1664e756d626572016872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658276676f7665726e616e63655f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658275676f7665726e616e63655f61737365745f6e616d6565427974657366616d6f756e74a1664e756d626572016872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827837696c6c69717569645f63697263756c6174696f6e5f737570706c795f617574686f726974795f746f6b656e5f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565827836696c6c69717569645f63697263756c6174696f6e5f737570706c795f617574686f726974795f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c75658278186963735f696e697469616c5f7574786f735f616d6f756e7463496e746872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656275726e7380656164686f6383a2646e616d656e706c757475735f7769746e6573736464617461a26776657273696f6ea1664e756d6265720266736372697074a1694576616c506172616da16b45787065637456616c756582781a726573657276655f617574685f706f6c6963795f736372697074654279746573a2646e616d656e706c757475735f7769746e6573736464617461a266736372697074a1694576616c506172616da16b45787065637456616c7565827818676f7665726e616e63655f706f6c6963795f7363726970746542797465736776657273696f6ea1664e756d62657202a2646e616d656e706c757475735f7769746e6573736464617461a26776657273696f6ea1664e756d6265720266736372697074a1694576616c506172616da16b45787065637456616c7565827839696c6c69717569645f63697263756c6174696f6e5f737570706c795f617574686f726974795f746f6b656e5f706f6c6963795f7363726970746542797465736a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826b7061796d656e745f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "deposit_to_reserve": {
+      "description": "Deposit Additional Tokens to Existing Reserve\n=============================================\nAdds more reward tokens to an operational reserve system for future distribution.\nThis enables ongoing funding of validator rewards and token distribution mechanisms.\n\nTransaction Flow:\n1. References multiple script versions for validation and authorization\n2. Mints governance token to prove authorization for reserve operations\n3. Consumes existing reserve UTxO containing current token balance\n4. Creates updated reserve UTxO with additional deposited tokens\n5. Returns governance token and change to the payment address\n\nSecurity Requirements:\n- Must have valid governance authorization for reserve modifications\n- Reserve auth token must be present in the existing reserve UTxO\n- Deposit amount must be available in the source input\n- Governance token minting proves authorization for this operation\n\nEconomic Impact:\n- Increases total token pool available for validator rewards\n- Extends the operational lifetime of the reserve system\n- Enables flexible reserve funding based on Partner Chain needs\n- Maintains reserve settings while increasing token balance\n\nParameters:\n- deposit_amount: Amount of reward tokens to add to the reserve\n- existing_reserve_utxo: Reference to the current reserve UTxO\n\nPost-Conditions:\n- Reserve contains additional tokens available for distribution\n- Reserve configuration and vesting parameters remain unchanged\n- Enhanced funding supports extended validator reward operations",
+      "params": {
+        "properties": {
+          "deposit_amount": {
+            "description": "Amount of reward tokens to deposit into the reserve",
+            "type": "integer"
+          },
+          "existing_reserve_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference to the existing reserve UTxO to enhance"
+          }
+        },
+        "required": [
+          "deposit_amount",
+          "existing_reserve_utxo"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657384a1694576616c506172616da16b45787065637456616c756582781e726573657276655f76616c696461746f725f76657273696f6e5f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c7565827820726573657276655f617574685f706f6c6963795f76657273696f6e5f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c75658272676f7665726e616e63655f7574786f726566675574786f526566a1694576616c506172616da16b45787065637456616c7565827832696c6c69717569645f63697263756c6174696f6e5f737570706c795f76616c696461746f725f76657273696f6e5f7574786f675574786f52656666696e7075747382a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582767265776172645f746f6b656e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582777265776172645f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6465706f7369745f616d6f756e7463496e7463726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65a3646e616d656772657365727665657574786f73a1694576616c506172616da16b457870656374496e707574826772657365727665a56761646472657373a1694576616c506172616da16b45787065637456616c7565827819726573657276655f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818726573657276655f617574685f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277726573657276655f617574685f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c756582756578697374696e675f726573657276655f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a1664e756d62657200676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c7565827819726573657276655f76616c696461746f725f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e707574826772657365727665a56761646472657373a1694576616c506172616da16b45787065637456616c7565827819726573657276655f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818726573657276655f617574685f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277726573657276655f617574685f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c756582756578697374696e675f726573657276655f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582767265776172645f746f6b656e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582777265776172645f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6465706f7369745f616d6f756e7463496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582767265776172645f746f6b656e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582777265776172645f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6465706f7369745f616d6f756e7463496e7463726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582767265776172645f746f6b656e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582777265776172645f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6465706f7369745f616d6f756e7463496e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658276676f7665726e616e63655f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658275676f7665726e616e63655f61737365745f6e616d6565427974657366616d6f756e74a1664e756d62657201686f7074696f6e616cf46876616c6964697479f6656d696e747381a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658276676f7665726e616e63655f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658275676f7665726e616e63655f61737365745f6e616d6565427974657366616d6f756e74a1664e756d626572016872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656275726e7380656164686f6382a2646e616d656e706c757475735f7769746e6573736464617461a266736372697074a1694576616c506172616da16b45787065637456616c7565827818726573657276655f76616c696461746f725f7363726970746542797465736776657273696f6ea1664e756d62657202a2646e616d656e706c757475735f7769746e6573736464617461a26776657273696f6ea1664e756d6265720266736372697074a1694576616c506172616da16b45787065637456616c7565827818676f7665726e616e63655f706f6c6963795f7363726970746542797465736a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826b7061796d656e745f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "deregister_candidate": {
+      "description": "Deregister Existing Validator Candidate\n======================================\nRemoves a validator candidate from the Partner Chain registration system.\nThis allows candidates to voluntarily exit or be removed from validator eligibility.\n\nTransaction Flow:\n1. Consumes all existing registration UTxOs associated with the candidate\n2. Validates stake pool ownership to ensure only authorized deregistration\n3. Burns registered candidate tokens (effectively removing candidate status)\n4. Returns all ADA value to the candidate address\n5. Permanently removes candidate from validator selection eligibility\n\nSecurity Requirements:\n- Must be initiated by the candidate address (self-deregistration)\n- Stake pool public key must match existing registration records\n- All registration UTxOs for the candidate must be properly consumed\n- Candidate key signature required for transaction authorization\n\nValidation Process:\n- Identifies all registration UTxOs associated with the stake pool\n- Ensures complete removal of candidate registration data\n- Prevents partial deregistration that could leave invalid states\n\nParameters:\n- stake_ownership_pub_key: Stake pool public key to identify the candidate\n- existing_registration_utxos: List of all registration UTxOs to remove\n\nPost-Conditions:\n- Candidate is no longer eligible for validator selection\n- All registration tokens are burned and removed from circulation\n- Registration data is permanently deleted from the Partner Chain\n- ADA value is returned to the candidate for potential re-registration",
+      "params": {
+        "properties": {
+          "existing_registration_utxos": {
+            "description": "All registration UTxOs associated with this candidate",
+            "items": {
+              "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef"
+            },
+            "type": "array"
+          },
+          "stake_ownership_pub_key": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Stake pool public key identifying the candidate to deregister"
+          }
+        },
+        "required": [
+          "stake_ownership_pub_key",
+          "existing_registration_utxos"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e6365738066696e7075747382a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565827163616e6469646174655f6164647265737367416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65a3646e616d65737374616c655f726567697374726174696f6e73657574786f73a1694576616c506172616da16b457870656374496e70757482737374616c655f726567697374726174696f6e73a56761646472657373a1694576616c506172616da16b45787065637456616c7565827825636f6d6d69747465655f63616e6469646174655f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c756582781b6578697374696e675f726567697374726174696f6e5f7574786f73644c697374646d616e79f56a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380676f75747075747381a46761646472657373a1694576616c506172616da16b45787065637456616c7565827163616e6469646174655f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565827163616e6469646174655f6164647265737367416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482737374616c655f726567697374726174696f6e73a56761646472657373a1694576616c506172616da16b45787065637456616c7565827825636f6d6d69747465655f63616e6469646174655f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c756582781b6578697374696e675f726567697374726174696f6e5f7574786f73644c697374646d616e79f56a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573686f7074696f6e616cf46876616c6964697479f6656d696e747380656275726e7380656164686f6381a2646e616d656e706c757475735f7769746e6573736464617461a26776657273696f6ea1664e756d6265720266736372697074a1694576616c506172616da16b45787065637456616c7565827824636f6d6d69747465655f63616e6469646174655f76616c696461746f725f7363726970746542797465736a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565827163616e6469646174655f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826d63616e6469646174655f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "handover_reserve": {
+      "description": "Handover Reserve Control to Illiquid Circulation Supply\n======================================================\nTransfers complete reserve control to the illiquid circulation supply system.\nThis represents a permanent transition from controlled reserve to open circulation.\n\nTransaction Flow:\n1. References multiple validator scripts for authorization and validation\n2. Mints governance token to prove authorization for this critical operation\n3. Consumes the existing reserve UTxO containing all reserve assets\n4. Burns the reserve auth token, permanently disabling reserve operations\n5. Transfers all reserve tokens to illiquid circulation supply validator\n6. Creates ICS output with appropriate datum based on token content\n\nSecurity Requirements:\n- Must have valid governance authorization for this irreversible operation\n- Reserve auth token burning ensures no future reserve operations are possible\n- All reserve tokens must be completely transferred to ICS system\n- Governance token validates the authority for this critical transition\n\nPermanent Transition:\n- This operation is irreversible once executed successfully\n- Reserve system becomes permanently non-operational after handover\n- All token management transitions to illiquid circulation supply\n- No future reserve deposits, releases, or updates are possible\n\nEconomic Impact:\n- Completes the transition from controlled reserve to open circulation\n- All remaining tokens become available through ICS mechanisms\n- Eliminates central reserve control over token distribution\n- Represents final stage of token distribution lifecycle\n\nToken Management:\n- Creates ReserveTransfer datum if tokens are present in output\n- Creates unit datum for minimal ADA-only outputs\n- Ensures proper ICS integration for continued token management\n\nParameters:\n- existing_reserve_utxo: Reference to the reserve UTxO to be handed over\n\nPost-Conditions:\n- Reserve system is permanently disabled and non-operational\n- All reserve tokens are under illiquid circulation supply control\n- Reserve auth tokens are burned and cannot be recreated\n- Token distribution continues through ICS mechanisms only",
+      "params": {
+        "properties": {
+          "existing_reserve_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference to the existing reserve UTxO to hand over"
+          }
+        },
+        "required": [
+          "existing_reserve_utxo"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657384a1694576616c506172616da16b45787065637456616c756582781e726573657276655f76616c696461746f725f76657273696f6e5f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c7565827820726573657276655f617574685f706f6c6963795f76657273696f6e5f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c75658272676f7665726e616e63655f7574786f726566675574786f526566a1694576616c506172616da16b45787065637456616c7565827832696c6c69717569645f63697263756c6174696f6e5f737570706c795f76616c696461746f725f76657273696f6e5f7574786f675574786f52656666696e7075747382a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65a3646e616d656772657365727665657574786f73a1694576616c506172616da16b457870656374496e707574826772657365727665a56761646472657373a1694576616c506172616da16b45787065637456616c7565827819726573657276655f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818726573657276655f617574685f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277726573657276655f617574685f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c756582756578697374696e675f726573657276655f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a1664e756d62657203676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c756582782d696c6c69717569645f63697263756c6174696f6e5f737570706c795f76616c696461746f725f61646472657373674164647265737365646174756da1664e756d6265720066616d6f756e74a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e707574826772657365727665a56761646472657373a1694576616c506172616da16b45787065637456616c7565827819726573657276655f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818726573657276655f617574685f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277726573657276655f617574685f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c756582756578697374696e675f726573657276655f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818726573657276655f617574685f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277726573657276655f617574685f61737365745f6e616d6565427974657366616d6f756e74a1664e756d62657201686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658276676f7665726e616e63655f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658275676f7665726e616e63655f61737365745f6e616d6565427974657366616d6f756e74a1664e756d62657201686f7074696f6e616cf46876616c6964697479f6656d696e747382a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658276676f7665726e616e63655f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658275676f7665726e616e63655f61737365745f6e616d6565427974657366616d6f756e74a1664e756d626572016872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818726573657276655f617574685f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277726573657276655f617574685f61737365745f6e616d6565427974657366616d6f756e74a1664e756d626572206872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656275726e7380656164686f6383a2646e616d656e706c757475735f7769746e6573736464617461a266736372697074a1694576616c506172616da16b45787065637456616c7565827818726573657276655f76616c696461746f725f7363726970746542797465736776657273696f6ea1664e756d62657202a2646e616d656e706c757475735f7769746e6573736464617461a266736372697074a1694576616c506172616da16b45787065637456616c756582781a726573657276655f617574685f706f6c6963795f7363726970746542797465736776657273696f6ea1664e756d62657202a2646e616d656e706c757475735f7769746e6573736464617461a266736372697074a1694576616c506172616da16b45787065637456616c7565827818676f7665726e616e63655f706f6c6963795f7363726970746542797465736776657273696f6ea1664e756d626572026a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826b7061796d656e745f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "init_governance": {
+      "description": "Initialize Partner Chain Governance System\n========================================\nBootstrap transaction that establishes the foundational governance infrastructure\nfor a new Partner Chain. This is typically the first governance transaction executed.\n\nTransaction Flow:\n1. Consumes a genesis UTxO to establish unique Partner Chain identity\n2. Mints the initial version oracle token using governance script authorization\n3. Creates the first governance UTxO containing the governance authority parameters\n4. Stores the multi-signature policy script reference for future governance operations\n\nSecurity Requirements:\n- Must consume a specific genesis UTxO to prevent duplicate chains\n- Requires multi-signature authorization through governance script\n- Creates immutable initial governance state with upgrade capabilities\n\nPost-Conditions:\n- Governance system is operational and ready for subsequent operations\n- Version oracle validator contains the governance authority token\n- Multi-signature policy is established for future governance decisions",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e6365738066696e7075747381a3646e616d656767656e65736973657574786f73a1694576616c506172616da16b457870656374496e707574826767656e65736973a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c756582782076657273696f6e5f6f7261636c655f76616c696461746f725f61646472657373674164647265737365646174756da1644c69737482a1664e756d6265721820a1694576616c506172616da16b45787065637456616c756582781a76657273696f6e5f6f7261636c655f706f6c6963795f6861736865427974657366616d6f756e74a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582781a76657273696f6e5f6f7261636c655f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582781976657273696f6e5f6f7261636c655f61737365745f6e616d6565427974657366616d6f756e74a1664e756d62657201a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e707574826767656e65736973a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200686f7074696f6e616cf46876616c6964697479f6656d696e747381a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582781a76657273696f6e5f6f7261636c655f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582781976657273696f6e5f6f7261636c655f61737365745f6e616d6565427974657366616d6f756e74a1664e756d626572016872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647382a1664e756d6265721820a1694576616c506172616da16b45787065637456616c756582756d756c74695f7369675f706f6c6963795f68617368654279746573656275726e7380656164686f6381a2646e616d656e706c757475735f7769746e6573736464617461a26776657273696f6ea1664e756d6265720266736372697074a1694576616c506172616da16b45787065637456616c756582781c76657273696f6e5f6f7261636c655f706f6c6963795f7363726970746542797465736a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826b7061796d656e745f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "insert_d_parameter": {
+      "description": "Insert D-Parameter Values for Candidate Limits\n=============================================\nEstablishes the initial D-parameter configuration that controls the maximum\nnumber of permissioned and registered candidates allowed in the Partner Chain system.\n\nTransaction Flow:\n1. References governance UTxO for authorization validation (read-only)\n2. Mints a D-parameter token to authenticate and identify the parameter entry\n3. Mints additional multi-signature policy token for governance operations\n4. Creates D-parameter UTxO containing the candidate limit configuration\n5. Returns change including the minted multi-sig token to payment address\n\nSecurity Requirements:\n- Must have valid governance authorization for parameter creation\n- D-parameter token provides unique identification for the parameter set\n- Multi-signature token enables future governance operations\n- Parameter values must be within acceptable ranges for system operation\n\nSystem Impact:\n- Defines maximum validator candidate limits for the Partner Chain\n- Establishes governance control over candidate registration processes\n- Enables future updates to candidate limits through governance decisions\n\nParameters:\n- num_permissioned_candidates: Maximum number of pre-approved candidates allowed\n- num_registered_candidates: Maximum number of stake pool registered candidates allowed\n\nPost-Conditions:\n- D-parameter system is operational with defined candidate limits\n- Governance can modify these parameters through update transactions\n- Candidate registration processes respect these defined limits",
+      "params": {
+        "properties": {
+          "num_permissioned_candidates": {
+            "description": "Maximum number of permissioned candidates allowed in the system",
+            "type": "integer"
+          },
+          "num_registered_candidates": {
+            "description": "Maximum number of registered candidates allowed in the system",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "num_permissioned_candidates",
+          "num_registered_candidates"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657381a1694576616c506172616da16b45787065637456616c75658272676f7665726e616e63655f7574786f726566675574786f52656666696e7075747381a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c756582781d645f706172616d657465725f76616c696461746f725f61646472657373674164647265737365646174756da1644c69737483a166537472756374a26b636f6e7374727563746f7200666669656c647380a1644c69737482a1694576616c506172616da16b45787065637456616c756582781b6e756d5f7065726d697373696f6e65645f63616e6469646174657363496e74a1694576616c506172616da16b45787065637456616c75658278196e756d5f726567697374657265645f63616e6469646174657363496e74a1664e756d6265720066616d6f756e74a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658277645f706172616d657465725f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658276645f706172616d657465725f61737365745f6e616d6565427974657366616d6f756e74a1664e756d62657201a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582756d756c74695f7369675f706f6c6963795f686173686542797465736a61737365745f6e616d65a166537472696e676066616d6f756e74a1664e756d62657201686f7074696f6e616cf46876616c6964697479f6656d696e747382a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658277645f706172616d657465725f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658276645f706172616d657465725f61737365745f6e616d6565427974657366616d6f756e74a1664e756d626572016872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582756d756c74695f7369675f706f6c6963795f686173686542797465736a61737365745f6e616d65a166537472696e676066616d6f756e74a1664e756d626572016872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656275726e7380656164686f6381a2646e616d656e706c757475735f7769746e6573736464617461a26776657273696f6ea1664e756d6265720266736372697074a1694576616c506172616da16b45787065637456616c7565827819645f706172616d657465725f706f6c6963795f7363726970746542797465736a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826b7061796d656e745f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "insert_key_value": {
+      "description": "Insert New Key-Value Pair into Governed Map\n==========================================\nCreates a new entry in the decentralized governed map storage system.\nAll map operations require governance authorization to ensure controlled access.\n\nTransaction Flow:\n1. References governance UTxO to verify current authority (read-only)\n2. Mints a new governed map token to represent the storage entry\n3. Creates UTxO at governed map validator containing the key-value data\n4. Enforces uniqueness and governance oversight for all map entries\n\nSecurity Requirements:\n- Must have valid governance reference for authorization\n- Each entry requires a unique governed map token\n- Key-value pairs are immutably stored in UTxO datums\n\nParameters:\n- key: The storage key (must be unique across the map)\n- value: The associated data value to store\n\nPost-Conditions:\n- New key-value pair is available for querying\n- Governed map token exists representing the entry\n- Entry can be updated or removed through subsequent transactions",
+      "params": {
+        "properties": {
+          "key": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "The unique key identifier for this map entry"
+          },
+          "value": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "The data value to associate with the key"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657381a1694576616c506172616da16b45787065637456616c75658272676f7665726e616e63655f7574786f726566675574786f52656666696e7075747381a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c756582781e676f7665726e65645f6d61705f76616c696461746f725f61646472657373674164647265737365646174756da1644c69737482a1694576616c506172616da16b45787065637456616c756582636b6579654279746573a1694576616c506172616da16b45787065637456616c7565826576616c756565427974657366616d6f756e74a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818676f7665726e65645f6d61705f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277676f7665726e65645f6d61705f61737365745f6e616d6565427974657366616d6f756e74a1664e756d62657201a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200686f7074696f6e616cf46876616c6964697479f6656d696e747381a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818676f7665726e65645f6d61705f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277676f7665726e65645f6d61705f61737365745f6e616d6565427974657366616d6f756e74a1664e756d626572016872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656275726e7380656164686f6381a2646e616d656e706c757475735f7769746e6573736464617461a26776657273696f6ea1664e756d6265720266736372697074a1694576616c506172616da16b45787065637456616c756582781a676f7665726e65645f6d61705f706f6c6963795f7363726970746542797465736a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826b7061796d656e745f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "insert_permissioned_candidates": {
+      "description": "Insert Initial Permissioned Candidates List\n==========================================\nEstablishes the first permissioned candidates list for the Partner Chain.\nThis creates governance-approved validators that don't require stake pool ownership.\n\nTransaction Flow:\n1. References governance UTxO for authorization validation (read-only)\n2. Mints a permissioned candidates token to authenticate the candidate list\n3. Creates permissioned candidates UTxO containing the approved validator list\n4. Stores candidate data including consensus keys for each validator\n5. Returns change to the payment address\n\nSecurity Requirements:\n- Must have valid governance authorization for candidate list creation\n- Permissioned candidates token provides unique identification for the list\n- All candidate data must be properly formatted for consensus participation\n- Governance oversight ensures only approved validators are included\n\nCandidate Management:\n- Pre-approved validators bypass stake pool ownership requirements\n- Each candidate includes multiple consensus keys (Aura, Grandpa, sidechain)\n- Governance has full control over permissioned candidate selection\n- List can be updated through subsequent governance transactions\n\nSystem Integration:\n- Permissioned candidates participate alongside registered candidates\n- Subject to D-parameter limits for total candidate count\n- Enables hybrid validator selection (governance + stake-based)\n\nParameters:\n- candidates: List of pre-approved validator candidates with consensus keys\n\nPost-Conditions:\n- Permissioned candidates are eligible for validator selection\n- Governance maintains control over the approved candidate list\n- System supports both permissioned and registered validation models",
+      "params": {
+        "properties": {
+          "candidates": {
+            "description": "List of governance-approved validator candidates",
+            "items": {
+              "$ref": "#/components/schemas/PermissionedCandidate"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "candidates"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657381a1694576616c506172616da16b45787065637456616c75658272676f7665726e616e63655f7574786f726566675574786f52656666696e7075747381a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c75658278297065726d697373696f6e65645f63616e646964617465735f76616c696461746f725f61646472657373674164647265737365646174756da1644c69737483a166537472756374a26b636f6e7374727563746f7200666669656c647380a1694576616c506172616da16b45787065637456616c7565826a63616e64696461746573644c697374a1664e756d6265720066616d6f756e74a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658278237065726d697373696f6e65645f63616e646964617465735f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658278227065726d697373696f6e65645f63616e646964617465735f61737365745f6e616d6565427974657366616d6f756e74a1664e756d62657201a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200686f7074696f6e616cf46876616c6964697479f6656d696e747381a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658278237065726d697373696f6e65645f63616e646964617465735f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658278227065726d697373696f6e65645f63616e646964617465735f61737365745f6e616d6565427974657366616d6f756e74a1664e756d626572016872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656275726e7380656164686f6381a2646e616d656e706c757475735f7769746e6573736464617461a26776657273696f6ea1664e756d6265720266736372697074a1694576616c506172616da16b45787065637456616c75658278257065726d697373696f6e65645f63616e646964617465735f706f6c6963795f7363726970746542797465736a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826b7061796d656e745f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "register_candidate": {
+      "description": "Register New Validator Candidate\n===============================\nEnables stake pool operators to register as validator candidates for the Partner Chain.\nRegistration requires cryptographic proof of stake pool ownership and control.\n\nTransaction Flow:\n1. Consumes registration UTxO as proof of registration rights/payment\n2. Optionally consumes existing registration UTxOs for the same candidate (updates)\n3. Creates new candidate UTxO with complete registration data and cryptographic proofs\n4. Validates stake pool ownership through signature verification\n5. Stores all consensus keys required for validator participation\n\nSecurity Requirements:\n- Must provide valid stake pool ownership signature\n- Partner chain signature must be verifiable with provided public key\n- Registration UTxO proves payment/authorization for registration\n- All consensus keys must be properly formatted for their respective protocols\n\nCryptographic Validations:\n- Stake ownership signature validates control of existing Cardano stake pool\n- Partner chain signature proves control of dedicated validator keys\n- Multiple consensus keys support different aspects of validation (Aura, Grandpa, etc.)\n\nParameters:\n- stake_ownership_pub_key: Public key of the Cardano stake pool\n- stake_ownership_signature: Signature proving stake pool control\n- partner_chain_pub_key: Dedicated public key for Partner Chain operations\n- partner_chain_signature: Signature with partner chain key\n- registration_utxo: UTxO used as registration proof/payment\n- own_pkh: Payment key hash identifying the registrant\n- candidate_keys: Additional consensus keys for validation protocols\n- existing_registration_utxos: Any existing registrations to update\n\nPost-Conditions:\n- Candidate is registered and eligible for validator selection\n- All cryptographic proofs are stored for verification\n- Previous registrations for this candidate are replaced",
+      "params": {
+        "properties": {
+          "aura_key": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes"
+          },
+          "candidate_keys": {
+            "description": "Additional consensus keys (Aura, Grandpa, protocol-specific)",
+            "items": {
+              "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes"
+            },
+            "type": "array"
+          },
+          "existing_registration_utxos": {
+            "description": "Any existing registration UTxOs to replace/update",
+            "items": {
+              "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef"
+            },
+            "type": "array"
+          },
+          "grandpa_key": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes"
+          },
+          "own_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Payment key hash uniquely identifying the registrant"
+          },
+          "partner_chain_pub_key": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Dedicated public key for Partner Chain validator operations"
+          },
+          "partner_chain_signature": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Signature proving control of partner chain key"
+          },
+          "reg_hash": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes"
+          },
+          "reg_index": {
+            "type": "integer"
+          },
+          "registration_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "UTxO reference providing registration authorization/payment"
+          },
+          "stake_ownership_pub_key": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Cardano stake pool public key for ownership verification"
+          },
+          "stake_ownership_signature": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Cryptographic proof of stake pool control"
+          }
+        },
+        "required": [
+          "stake_ownership_pub_key",
+          "stake_ownership_signature",
+          "partner_chain_pub_key",
+          "partner_chain_signature",
+          "registration_utxo",
+          "reg_hash",
+          "reg_index",
+          "own_pkh",
+          "candidate_keys",
+          "aura_key",
+          "grandpa_key",
+          "existing_registration_utxos"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e6365738066696e7075747381a3646e616d656c726567697374726174696f6e657574786f73a1694576616c506172616da16b457870656374496e707574826c726567697374726174696f6ea56761646472657373a1694576616c506172616da16b45787065637456616c7565827163616e6469646174655f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720063726566a1694576616c506172616da16b45787065637456616c75658271726567697374726174696f6e5f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c7565827825636f6d6d69747465655f63616e6469646174655f76616c696461746f725f61646472657373674164647265737365646174756da1644c69737483a1694576616c506172616da16b45787065637456616c756582676f776e5f706b68654279746573a166537472756374a26b636f6e7374727563746f7200666669656c647386a166537472756374a26b636f6e7374727563746f7200666669656c647382a1694576616c506172616da16b45787065637456616c756582777374616b655f6f776e6572736869705f7075625f6b6579654279746573a1694576616c506172616da16b45787065637456616c75658278197374616b655f6f776e6572736869705f7369676e6174757265654279746573a1694576616c506172616da16b45787065637456616c75658275706172746e65725f636861696e5f7075625f6b6579654279746573a1694576616c506172616da16b45787065637456616c75658277706172746e65725f636861696e5f7369676e6174757265654279746573a166537472756374a26b636f6e7374727563746f7200666669656c647382a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c756582687265675f68617368654279746573a1694576616c506172616da16b45787065637456616c756582697265675f696e64657863496e74a1694576616c506172616da16b45787065637456616c75658268617572615f6b6579654279746573a1694576616c506172616da16b45787065637456616c7565826b6772616e6470615f6b6579654279746573a1664e756d6265720066616d6f756e74a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565827163616e6469646174655f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e707574826c726567697374726174696f6ea56761646472657373a1694576616c506172616da16b45787065637456616c7565827163616e6469646174655f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720063726566a1694576616c506172616da16b45787065637456616c75658271726567697374726174696f6e5f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200686f7074696f6e616cf46876616c6964697479f6656d696e747380656275726e7380656164686f63806a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565827163616e6469646174655f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826d63616e6469646174655f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "release_from_reserve": {
+      "description": "Release Tokens from Reserve According to Vesting Schedule\n========================================================\nReleases reward tokens from the reserve to illiquid circulation supply based on\nmathematical vesting function validation. This implements controlled token distribution.\n\nTransaction Flow:\n1. References multiple validator scripts for comprehensive validation\n2. Consumes both reserve UTxO and ICS (Illiquid Circulation Supply) UTxO\n3. Mints V-function tokens equal to cumulative transfers for mathematical validation\n4. Creates updated reserve UTxO with reduced token balance\n5. Creates updated ICS UTxO with transferred tokens and ReserveTransfer datum\n6. Uses validity interval for temporal validation of release timing\n\nSecurity Requirements:\n- Reserve auth token must authorize the token release operation\n- ICS authority token must control the receiving illiquid supply system\n- V-function validation must prove the release follows vesting mathematics\n- Validity interval ensures time-based release constraints are respected\n\nVesting Mechanism:\n- V-function tokens validate cumulative total against mathematical curve\n- Release amount must comply with predefined vesting schedule\n- Temporal validation ensures releases happen at appropriate intervals\n- Mathematical proof prevents premature or excessive token releases\n\nEconomic Controls:\n- Implements controlled token inflation through vesting\n- Prevents arbitrary token releases outside vesting parameters\n- Maintains economic security through mathematical validation\n- Supports sustainable validator reward distribution\n\nParameters:\n- release_amount: Amount of tokens to release from reserve\n- existing_reserve_utxo: Current reserve UTxO containing tokens\n- existing_ics_utxo: Current ICS UTxO to receive tokens\n- v_function_reference_utxo: UTxO containing vesting function script\n- v_function_policy_hash: Policy hash for V-function token validation\n- cumulative_total_transfer: Total amount transferred including this release\n- latest_slot: Current slot for validity start interval validation\n\nPost-Conditions:\n- Tokens are released to illiquid circulation supply according to vesting\n- Reserve balance is reduced by the exact release amount\n- Mathematical proof validates compliance with vesting function\n- Release timing is validated against blockchain slot constraints",
+      "params": {
+        "properties": {
+          "cumulative_total_transfer": {
+            "description": "Total cumulative amount transferred (including this release)",
+            "type": "integer"
+          },
+          "existing_ics_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference to the current ICS UTxO"
+          },
+          "existing_reserve_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference to the current reserve UTxO"
+          },
+          "latest_slot": {
+            "description": "Current blockchain slot for validity interval validation",
+            "type": "integer"
+          },
+          "release_amount": {
+            "description": "Amount of reward tokens to release from reserve",
+            "type": "integer"
+          },
+          "v_function_policy_hash": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Policy hash for V-function mathematical validation"
+          },
+          "v_function_reference_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO containing V-function validation script"
+          }
+        },
+        "required": [
+          "release_amount",
+          "existing_reserve_utxo",
+          "existing_ics_utxo",
+          "v_function_reference_utxo",
+          "v_function_policy_hash",
+          "cumulative_total_transfer",
+          "latest_slot"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657385a1694576616c506172616da16b45787065637456616c756582781e726573657276655f76616c696461746f725f76657273696f6e5f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c7565827820726573657276655f617574685f706f6c6963795f76657273696f6e5f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c7565827832696c6c69717569645f63697263756c6174696f6e5f737570706c795f76616c696461746f725f76657273696f6e5f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c756582783f696c6c69717569645f63697263756c6174696f6e5f737570706c795f617574686f726974795f746f6b656e5f706f6c6963795f76657273696f6e5f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c7565827819765f66756e6374696f6e5f7265666572656e63655f7574786f675574786f52656666696e7075747383a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65a3646e616d656772657365727665657574786f73a1694576616c506172616da16b457870656374496e707574826772657365727665a56761646472657373a1694576616c506172616da16b45787065637456616c7565827819726573657276655f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818726573657276655f617574685f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277726573657276655f617574685f61737365745f6e616d6565427974657366616d6f756e74a1664e756d62657201a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582767265776172645f746f6b656e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582777265776172645f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e72656c656173655f616d6f756e7463496e7463726566a1694576616c506172616da16b45787065637456616c756582756578697374696e675f726573657276655f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a1664e756d62657201a3646e616d6563696373657574786f73a1694576616c506172616da16b457870656374496e7075748263696373a56761646472657373a1694576616c506172616da16b45787065637456616c756582782d696c6c69717569645f63697263756c6174696f6e5f737570706c795f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827837696c6c69717569645f63697263756c6174696f6e5f737570706c795f617574686f726974795f746f6b656e5f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565827836696c6c69717569645f63697263756c6174696f6e5f737570706c795f617574686f726974795f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c756582716578697374696e675f6963735f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380676f75747075747383a46761646472657373a1694576616c506172616da16b45787065637456616c7565827819726573657276655f76616c696461746f725f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e707574826772657365727665a56761646472657373a1694576616c506172616da16b45787065637456616c7565827819726573657276655f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818726573657276655f617574685f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277726573657276655f617574685f61737365745f6e616d6565427974657366616d6f756e74a1664e756d62657201a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582767265776172645f746f6b656e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582777265776172645f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e72656c656173655f616d6f756e7463496e7463726566a1694576616c506172616da16b45787065637456616c756582756578697374696e675f726573657276655f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582767265776172645f746f6b656e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582777265776172645f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e72656c656173655f616d6f756e7463496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c756582782d696c6c69717569645f63697263756c6174696f6e5f737570706c795f76616c696461746f725f61646472657373674164647265737365646174756da1664e756d6265720066616d6f756e74a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e7075748263696373a56761646472657373a1694576616c506172616da16b45787065637456616c756582782d696c6c69717569645f63697263756c6174696f6e5f737570706c795f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827837696c6c69717569645f63697263756c6174696f6e5f737570706c795f617574686f726974795f746f6b656e5f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565827836696c6c69717569645f63697263756c6174696f6e5f737570706c795f617574686f726974795f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c756582716578697374696e675f6963735f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582767265776172645f746f6b656e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582777265776172645f746f6b656e5f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e72656c656173655f616d6f756e7463496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573686f7074696f6e616cf46876616c6964697479a26573696e6365a1694576616c506172616da16b45787065637456616c7565826b6c61746573745f736c6f7463496e7465756e74696c644e6f6e65656d696e747381a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658276765f66756e6374696f6e5f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277726573657276655f617574685f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c756582781963756d756c61746976655f746f74616c5f7472616e7366657263496e746872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656275726e7380656164686f6382a2646e616d656e706c757475735f7769746e6573736464617461a266736372697074a1694576616c506172616da16b45787065637456616c7565827818726573657276655f76616c696461746f725f7363726970746542797465736776657273696f6ea1664e756d62657202a2646e616d656e706c757475735f7769746e6573736464617461a26776657273696f6ea1664e756d6265720266736372697074a1694576616c506172616da16b45787065637456616c756582782c696c6c69717569645f63697263756c6174696f6e5f737570706c795f76616c696461746f725f7363726970746542797465736a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826b7061796d656e745f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "remove_key_value": {
+      "description": "Remove Key-Value Pair from Governed Map\n======================================\nPermanently removes an existing entry from the governed map storage system.\nThis operation requires governance authorization and properly handles token burning.\n\nTransaction Flow:\n1. References governance UTxO for authorization validation (read-only)\n2. Consumes the existing UTxO containing the key-value pair to be removed\n3. Burns the governed map token associated with the removed entry\n4. Returns the ADA value to the payment address\n\nSecurity Requirements:\n- Must have valid governance authorization for map modifications\n- Target UTxO must exist and contain a valid governed map token\n- Ensures complete removal of the key-value mapping\n\nCurrent Implementation Note:\n- Token burning is commented out due to tx3 version limitations\n- Creates a placeholder UTxO instead of true token burning\n- Future versions should implement proper token burning mechanism\n\nParameters:\n- existing_utxo: Reference to the UTxO containing the key-value pair to remove\n\nPost-Conditions:\n- Key-value pair is no longer accessible in the governed map\n- Associated map token is effectively removed from circulation\n- ADA value is returned to the payment address",
+      "params": {
+        "properties": {
+          "existing_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference to the UTxO containing the key-value pair to remove"
+          }
+        },
+        "required": [
+          "existing_utxo"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657381a1694576616c506172616da16b45787065637456616c75658272676f7665726e616e63655f7574786f726566675574786f52656666696e7075747382a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720163726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65a3646e616d656b7374616c655f656e747279657574786f73a1694576616c506172616da16b457870656374496e707574826b7374616c655f656e747279a56761646472657373a1694576616c506172616da16b45787065637456616c756582781e676f7665726e65645f6d61705f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818676f7665726e65645f6d61705f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277676f7665726e65645f6d61705f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c7565826d6578697374696e675f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720163726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657201686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c756582781e676f7665726e65645f6d61705f76616c696461746f725f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e707574826b7374616c655f656e747279a56761646472657373a1694576616c506172616da16b45787065637456616c756582781e676f7665726e65645f6d61705f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818676f7665726e65645f6d61705f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277676f7665726e65645f6d61705f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c7565826d6578697374696e675f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657201686f7074696f6e616cf46876616c6964697479f6656d696e747380656275726e7380656164686f6381a2646e616d656e706c757475735f7769746e6573736464617461a266736372697074a1694576616c506172616da16b45787065637456616c756582781d676f7665726e65645f6d61705f76616c696461746f725f7363726970746542797465736776657273696f6ea1664e756d626572026a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826b7061796d656e745f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "update_d_parameter": {
+      "description": "Update Existing D-Parameter Values\n=================================\nModifies the existing D-parameter configuration to change candidate limits.\nThis enables governance to dynamically adjust validator candidate constraints.\n\nTransaction Flow:\n1. References governance UTxO for authorization validation (read-only)\n2. Consumes the existing D-parameter UTxO containing current limits\n3. Creates new D-parameter UTxO with updated candidate limit values\n4. Preserves the D-parameter token (no token burning or minting required)\n5. Returns change to the payment address\n\nSecurity Requirements:\n- Must have valid governance authorization for parameter modifications\n- Existing D-parameter UTxO must be properly identified and consumed\n- New parameter values must be within acceptable operational ranges\n- Atomic update ensures no intermediate invalid parameter states\n\nSystem Impact:\n- Immediately affects candidate registration limits across the Partner Chain\n- May require existing candidates to be reviewed against new limits\n- Governance decision reflected in updated on-chain parameter storage\n\nParameters:\n- num_permissioned_candidates: New maximum for pre-approved candidates\n- num_registered_candidates: New maximum for stake pool registered candidates\n- existing_utxo: Reference to the current D-parameter UTxO to update\n\nPost-Conditions:\n- D-parameter system operates with the new candidate limits\n- Previous parameter values are permanently replaced\n- All future candidate operations respect the updated limits",
+      "params": {
+        "properties": {
+          "existing_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference to the existing D-parameter UTxO to update"
+          },
+          "num_permissioned_candidates": {
+            "description": "New maximum number of permissioned candidates allowed",
+            "type": "integer"
+          },
+          "num_registered_candidates": {
+            "description": "New maximum number of registered candidates allowed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "num_permissioned_candidates",
+          "num_registered_candidates",
+          "existing_utxo"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657381a1694576616c506172616da16b45787065637456616c75658272676f7665726e616e63655f7574786f726566675574786f52656666696e7075747382a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582756d756c74695f7369675f706f6c6963795f686173686542797465736a61737365745f6e616d65a166537472696e676066616d6f756e74a1664e756d6265720163726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65a3646e616d65717072696f725f645f706172616d65746572657574786f73a1694576616c506172616da16b457870656374496e70757482717072696f725f645f706172616d65746572a56761646472657373a1694576616c506172616da16b45787065637456616c756582781d645f706172616d657465725f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658277645f706172616d657465725f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658276645f706172616d657465725f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c7565826d6578697374696e675f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c756582781d645f706172616d657465725f76616c696461746f725f61646472657373674164647265737365646174756da1644c69737483a166537472756374a26b636f6e7374727563746f7200666669656c647380a1644c69737482a1694576616c506172616da16b45787065637456616c756582781b6e756d5f7065726d697373696f6e65645f63616e6469646174657363496e74a1694576616c506172616da16b45787065637456616c75658278196e756d5f726567697374657265645f63616e6469646174657363496e74a1664e756d6265720066616d6f756e74a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482717072696f725f645f706172616d65746572a56761646472657373a1694576616c506172616da16b45787065637456616c756582781d645f706172616d657465725f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658277645f706172616d657465725f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658276645f706172616d657465725f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c7565826d6578697374696e675f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582756d756c74695f7369675f706f6c6963795f686173686542797465736a61737365745f6e616d65a166537472696e676066616d6f756e74a1664e756d6265720163726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573686f7074696f6e616cf46876616c6964697479f6656d696e747380656275726e7380656164686f6381a2646e616d656e706c757475735f7769746e6573736464617461a266736372697074a1694576616c506172616da16b45787065637456616c756582781c645f706172616d657465725f76616c696461746f725f7363726970746542797465736776657273696f6ea1664e756d626572026a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826b7061796d656e745f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "update_governance": {
+      "description": "Update Governance Authority and Transfer Control\n==============================================\nCritical transaction that transfers governance control to new authority parameters.\nThis enables governance evolution and multi-signature policy updates for Partner Chains.\n\nTransaction Flow:\n1. Consumes the current governance UTxO containing existing authority tokens\n2. Burns the old version oracle token (effectively ending previous governance)\n3. Mints new version oracle token with updated governance policy parameters\n4. Creates new governance UTxO with the updated authority configuration\n5. Establishes the new multi-signature parameters for future operations\n\nSecurity Requirements:\n- Must be authorized by the current governance authority\n- Atomic transition ensures no governance power vacuum or overlap\n- New governance parameters must be cryptographically valid\n- Multi-signature policy must be properly formatted and secure\n\nCritical Security Implications:\n- This transaction effectively transfers complete control of the Partner Chain\n- New governance authority gains control over all governed operations\n- Previous governance authority is permanently revoked after execution\n- All future governance decisions require the new multi-signature policy\n\nGovernance Continuity:\n- Ensures seamless transition between governance authorities\n- Maintains governance token uniqueness (only one valid at a time)\n- Preserves governance UTxO reference for subsequent operations\n\nParameters:\n- old_version_oracle_policy_hash: Hash of the current governance policy to revoke\n\nPost-Conditions:\n- New governance authority has exclusive control over Partner Chain operations\n- Previous governance tokens are permanently burned and invalid\n- All governed systems (maps, parameters, candidates) respect new authority\n- Governance evolution mechanism remains available for future updates",
+      "params": {
+        "properties": {
+          "old_version_oracle_policy_hash": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Current governance policy hash to be replaced"
+          }
+        },
+        "required": [
+          "old_version_oracle_policy_hash"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e6365738066696e7075747382a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65a3646e616d656a676f7665726e616e6365657574786f73a1694576616c506172616da16b457870656374496e707574826a676f7665726e616e6365a56761646472657373a1694576616c506172616da16b45787065637456616c756582782076657273696f6e5f6f7261636c655f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582781e6f6c645f76657273696f6e5f6f7261636c655f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582781976657273696f6e5f6f7261636c655f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c75658272676f7665726e616e63655f7574786f726566675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647382a1664e756d6265721820a1694576616c506172616da16b45787065637456616c756582756d756c74695f7369675f706f6c6963795f68617368654279746573676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c756582782076657273696f6e5f6f7261636c655f76616c696461746f725f61646472657373674164647265737365646174756da1644c69737482a1664e756d6265721820a1694576616c506172616da16b45787065637456616c756582781a76657273696f6e5f6f7261636c655f706f6c6963795f6861736865427974657366616d6f756e74a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e707574826a676f7665726e616e6365a56761646472657373a1694576616c506172616da16b45787065637456616c756582782076657273696f6e5f6f7261636c655f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582781e6f6c645f76657273696f6e5f6f7261636c655f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582781976657273696f6e5f6f7261636c655f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c75658272676f7665726e616e63655f7574786f726566675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582781a76657273696f6e5f6f7261636c655f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582781976657273696f6e5f6f7261636c655f61737365745f6e616d6565427974657366616d6f756e74a1664e756d62657201686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573686f7074696f6e616cf46876616c6964697479f6656d696e747381a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582781a76657273696f6e5f6f7261636c655f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582781976657273696f6e5f6f7261636c655f61737365745f6e616d6565427974657366616d6f756e74a1664e756d626572016872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647382a1664e756d6265721820a1694576616c506172616da16b45787065637456616c756582756d756c74695f7369675f706f6c6963795f68617368654279746573656275726e7380656164686f6381a2646e616d656e706c757475735f7769746e6573736464617461a266736372697074a1694576616c506172616da16b45787065637456616c756582781c76657273696f6e5f6f7261636c655f706f6c6963795f7363726970746542797465736776657273696f6ea1664e756d626572026a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826b7061796d656e745f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "update_key_value": {
+      "description": "Update Existing Key-Value Pair in Governed Map\n=============================================\nModifies an existing entry in the governed map with new value data.\nEnsures atomic updates while maintaining governance oversight and token consistency.\n\nTransaction Flow:\n1. References governance UTxO for authorization validation\n2. Consumes the existing UTxO containing the current key-value pair\n3. Creates new UTxO with the same key but updated value\n4. Preserves exactly one governed map token for the entry\n5. Handles token consolidation if multiple UTxOs exist for the same key\n\nSecurity Requirements:\n- Must have valid governance authorization\n- Existing UTxO must contain the specified key\n- Token count must remain consistent (no inflation)\n- Atomic update ensures no intermediate invalid states\n\nParameters:\n- key: The existing key to update\n- new_value: The new value to associate with the key\n- existing_utxo: Reference to current UTxO containing the key-value pair\n\nPost-Conditions:\n- Key now maps to the new value\n- Previous value is permanently replaced\n- Map token count remains unchanged",
+      "params": {
+        "properties": {
+          "existing_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "UTxO reference containing the current key-value pair"
+          },
+          "key": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "The existing key identifier to update"
+          },
+          "new_value": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "The new value to associate with the key"
+          }
+        },
+        "required": [
+          "key",
+          "new_value",
+          "existing_utxo"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657381a1694576616c506172616da16b45787065637456616c75658272676f7665726e616e63655f7574786f726566675574786f52656666696e7075747382a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65a3646e616d65696d61705f656e747279657574786f73a1694576616c506172616da16b457870656374496e70757482696d61705f656e747279a56761646472657373a1694576616c506172616da16b45787065637456616c756582781e676f7665726e65645f6d61705f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818676f7665726e65645f6d61705f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277676f7665726e65645f6d61705f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c7565826d6578697374696e675f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c756582781e676f7665726e65645f6d61705f76616c696461746f725f61646472657373674164647265737365646174756da1644c69737482a1694576616c506172616da16b45787065637456616c756582636b6579654279746573a1694576616c506172616da16b45787065637456616c756582696e65775f76616c756565427974657366616d6f756e74a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482696d61705f656e747279a56761646472657373a1694576616c506172616da16b45787065637456616c756582781e676f7665726e65645f6d61705f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818676f7665726e65645f6d61705f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277676f7665726e65645f6d61705f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c7565826d6578697374696e675f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657200686f7074696f6e616cf46876616c6964697479f6656d696e747380656275726e7380656164686f6381a2646e616d656e706c757475735f7769746e6573736464617461a266736372697074a1694576616c506172616da16b45787065637456616c756582781d676f7665726e65645f6d61705f76616c696461746f725f7363726970746542797465736776657273696f6ea1664e756d626572026a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826b7061796d656e745f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "update_permissioned_candidates": {
+      "description": "Update Existing Permissioned Candidates List\n===========================================\nModifies the existing permissioned candidates list with new validator selections.\nThis enables governance to dynamically manage pre-approved validator candidates.\n\nTransaction Flow:\n1. References governance UTxO for authorization validation (read-only)\n2. Consumes the existing permissioned candidates UTxO containing current list\n3. Creates new permissioned candidates UTxO with updated validator list\n4. Preserves the permissioned candidates token (no token operations required)\n5. Returns change to the payment address\n\nSecurity Requirements:\n- Must have valid governance authorization for candidate list modifications\n- Existing candidates UTxO must be properly identified and consumed\n- New candidate data must be properly formatted for consensus participation\n- Atomic update ensures no intermediate invalid candidate states\n\nGovernance Control:\n- Enables adding new pre-approved validators to the system\n- Allows removal of validators who should no longer participate\n- Supports updating consensus keys for existing candidates\n- Maintains governance oversight over validator selection process\n\nSystem Impact:\n- Immediately affects validator eligibility for Partner Chain consensus\n- Updated candidates become available for validator selection\n- Removed candidates are no longer eligible for validation\n- Changes are permanent until subsequent governance updates\n\nParameters:\n- candidates: Updated list of governance-approved validator candidates\n- existing_utxo: Reference to the current permissioned candidates UTxO\n\nPost-Conditions:\n- Permissioned candidates list reflects the new governance decisions\n- Previous candidate list is permanently replaced\n- All consensus systems respect the updated candidate eligibility",
+      "params": {
+        "properties": {
+          "candidates": {
+            "description": "Updated list of governance-approved validator candidates",
+            "items": {
+              "$ref": "#/components/schemas/PermissionedCandidate"
+            },
+            "type": "array"
+          },
+          "existing_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference to the existing permissioned candidates UTxO"
+          }
+        },
+        "required": [
+          "candidates",
+          "existing_utxo"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657381a1694576616c506172616da16b45787065637456616c75658272676f7665726e616e63655f7574786f726566675574786f52656666696e7075747382a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65a3646e616d65777065726d697373696f6e65645f63616e64696461746573657574786f73a1694576616c506172616da16b457870656374496e70757482777065726d697373696f6e65645f63616e64696461746573a56761646472657373a1694576616c506172616da16b45787065637456616c75658278297065726d697373696f6e65645f63616e646964617465735f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658278237065726d697373696f6e65645f63616e646964617465735f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658278227065726d697373696f6e65645f63616e646964617465735f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c7565826d6578697374696e675f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c75658278297065726d697373696f6e65645f63616e646964617465735f76616c696461746f725f61646472657373674164647265737365646174756da1644c69737483a166537472756374a26b636f6e7374727563746f7200666669656c647380a1694576616c506172616da16b45787065637456616c7565826a63616e64696461746573644c697374a1664e756d6265720066616d6f756e74a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482777065726d697373696f6e65645f63616e64696461746573a56761646472657373a1694576616c506172616da16b45787065637456616c75658278297065726d697373696f6e65645f63616e646964617465735f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658278237065726d697373696f6e65645f63616e646964617465735f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658278227065726d697373696f6e65645f63616e646964617465735f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c7565826d6578697374696e675f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573686f7074696f6e616cf46876616c6964697479f6656d696e747380656275726e7380656164686f6381a2646e616d656e706c757475735f7769746e6573736464617461a26776657273696f6ea1664e756d6265720266736372697074a1694576616c506172616da16b45787065637456616c75658278287065726d697373696f6e65645f63616e646964617465735f76616c696461746f725f7363726970746542797465736a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826b7061796d656e745f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "update_reserve_settings": {
+      "description": "Update Reserve Configuration and Vesting Parameters\n=================================================\nModifies the operational parameters of an existing reserve system.\nThis enables governance to adjust vesting functions and reward distribution logic.\n\nTransaction Flow:\n1. References multiple validator scripts for comprehensive authorization\n2. Mints governance token to prove authorization for configuration changes\n3. Consumes existing reserve UTxO containing current settings\n4. Creates updated reserve UTxO with new vesting function configuration\n5. Preserves all tokens and auth tokens while updating settings\n6. Returns governance token and change to payment address\n\nSecurity Requirements:\n- Must have valid governance authorization for reserve modifications\n- Reserve auth token must be present to authorize configuration changes\n- New vesting function hash must be cryptographically secure\n- All existing tokens and balances must be preserved during update\n\nConfiguration Management:\n- Updates the mathematical vesting function controlling token releases\n- Enables governance to respond to changing economic conditions\n- Allows optimization of reward distribution mechanisms\n- Maintains operational continuity while updating parameters\n\nEconomic Impact:\n- Changes future token release patterns according to new vesting function\n- Does not affect past releases or current token balances\n- Enables adaptive economic policy for validator rewards\n- Supports long-term sustainability of reward distribution\n\nParameters:\n- new_total_accrued_function_script_hash: Hash of the new V-function for vesting\n- existing_reserve_utxo: Reference to the current reserve UTxO to update\n\nPost-Conditions:\n- Reserve operates with updated vesting function parameters\n- All existing tokens and auth tokens remain unchanged\n- Future token releases follow the new vesting mathematics\n- Governance retains control over subsequent configuration changes",
+      "params": {
+        "properties": {
+          "existing_reserve_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference to the existing reserve UTxO to update"
+          },
+          "new_total_accrued_function_script_hash": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Hash of the new V-function for vesting calculations"
+          }
+        },
+        "required": [
+          "new_total_accrued_function_script_hash",
+          "existing_reserve_utxo"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657384a1694576616c506172616da16b45787065637456616c756582781e726573657276655f76616c696461746f725f76657273696f6e5f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c7565827820726573657276655f617574685f706f6c6963795f76657273696f6e5f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c75658272676f7665726e616e63655f7574786f726566675574786f526566a1694576616c506172616da16b45787065637456616c7565827832696c6c69717569645f63697263756c6174696f6e5f737570706c795f76616c696461746f725f76657273696f6e5f7574786f675574786f52656666696e7075747382a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f46a636f6c6c61746572616cf46872656465656d6572644e6f6e65a3646e616d656772657365727665657574786f73a1694576616c506172616da16b457870656374496e707574826772657365727665a56761646472657373a1694576616c506172616da16b45787065637456616c7565827819726573657276655f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818726573657276655f617574685f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277726573657276655f617574685f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c756582756578697374696e675f726573657276655f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a1664e756d62657202676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c7565827819726573657276655f76616c696461746f725f61646472657373674164647265737365646174756da1644c69737483a1644c69737482a1694576616c506172616da16b45787065637456616c756582767265776172645f746f6b656e5f706f6c6963795f6964654279746573a1694576616c506172616da16b45787065637456616c756582777265776172645f746f6b656e5f61737365745f6e616d65654279746573a1644c69737482a1694576616c506172616da16b45787065637456616c75658278266e65775f746f74616c5f616363727565645f66756e6374696f6e5f7363726970745f68617368654279746573a1664e756d62657200a1644c69737481a1664e756d6265720066616d6f756e74a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e707574826772657365727665a56761646472657373a1694576616c506172616da16b45787065637456616c7565827819726573657276655f76616c696461746f725f6164647265737367416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565827818726573657276655f617574685f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658277726573657276655f617574685f61737365745f6e616d6565427974657366616d6f756e74a1664e756d6265720163726566a1694576616c506172616da16b45787065637456616c756582756578697374696e675f726573657276655f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f61646472657373674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658276676f7665726e616e63655f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658275676f7665726e616e63655f61737365745f6e616d6565427974657366616d6f756e74a1664e756d62657201686f7074696f6e616cf46876616c6964697479f6656d696e747381a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c75658276676f7665726e616e63655f706f6c6963795f686173686542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658275676f7665726e616e63655f61737365745f6e616d6565427974657366616d6f756e74a1664e756d626572016872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656275726e7380656164686f6382a2646e616d656e706c757475735f7769746e6573736464617461a26776657273696f6ea1664e756d6265720266736372697074a1694576616c506172616da16b45787065637456616c7565827818726573657276655f76616c696461746f725f736372697074654279746573a2646e616d656e706c757475735f7769746e6573736464617461a26776657273696f6ea1664e756d6265720266736372697074a1694576616c506172616da16b45787065637456616c7565827818676f7665726e616e63655f706f6c6963795f7363726970746542797465736a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c7565826f7061796d656e745f6164647265737367416464726573736a6d696e5f616d6f756e74644e6f6e6563726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c7565826b7061796d656e745f6b6579654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    }
+  }
+}

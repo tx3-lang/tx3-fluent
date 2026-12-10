@@ -145,6 +145,36 @@ docker run --rm -v ~/fluent:/data ghcr.io/tx3-lang/tx3-fluent:latest \
   fluent registrations check --config /data/fluent.toml
 ```
 
+## Reviewed registrations
+
+[`deploy/hosted/registrations/`](../deploy/hosted/registrations/) is the
+set the hosted Fluent serves: one registry bundle per published protocol,
+each pinned to its artifact's manifest digest and reviewed with it. Its
+[README](../deploy/hosted/registrations/README.md) lists every bundle with
+its version, digest, eligible deployments and documented operation. Copy the
+bundles you want into your `[registrations].dir`; each is only its
+`registration.toml`, and Fluent fetches the TII and the skill from
+`oci.tx3.land`, checking them against the pinned digests:
+
+```sh
+cp -R deploy/hosted/registrations/indigo ~/fluent/registrations/
+```
+
+Then list the deployment to expose, and configure its network:
+
+```toml
+[networks.mainnet]
+trp_url = "https://cardano-mainnet.trp-m1.demeter.run"
+trp_api_key_env = "TRP_MAINNET_API_KEY"
+
+[[selections]]
+registration = "indigo"
+profile = "mainnet"
+```
+
+Clients then see the Indigo tools on mainnet, named
+`indigo_mainnet_{tx}`, and the protocol's skill through `fluent_get_skill`.
+
 ## Authoring a bundle
 
 A bundle is a directory under `[registrations].dir`. There are two kinds.

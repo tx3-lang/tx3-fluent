@@ -9,21 +9,20 @@
 //! message text itself must be equal byte for byte.
 //!
 //! The call prepares a transaction against a `wiremock` TRP resolver that
-//! replays a recorded `trp.resolve` response from
-//! `fluent-core/tests/fixtures/trp/{slug}_{profile}.json`:
+//! replays a recorded `trp.resolve` response from `fluent-core/tests/fixtures/trp/`:
 //!
 //! | Deployment | Recorded transaction |
 //! | --- | --- |
 //! | `transfer/preprod` | `b2698db1…8f73`, the preprod transfer in `tx/transfer-preprod.hex` |
 //! | `strike_staking/mainnet` | `22d2ae9c…4875`, a mainnet Strike `withdraw_stake`, CBOR from Koios `tx_cbor` (also `tx/strike-withdraw-mainnet.hex`) |
+//! | every other hosted bundle | its documented operation, resolved on the public TRP of its network: `hosted/{slug}_{profile}.json`, called with the arguments it was resolved with, `hosted/{slug}_{profile}.args.json` |
 //!
 //! Self-hosted modes select the deployment with `[[selections]]`; the hosted
-//! mode selects it in the store. Both bundles are run as the loader fixtures in
-//! `registrations/valid/`, and `transfer` also as the reviewed hosted
-//! bundle in `deploy/hosted/registrations/` (`open-tx3/transfer`), whose
-//! pinned registry artifact is served offline from `fixtures/registry/`.
-//! Strike has no hosted bundle yet: `open-tx3/strike-staking:0.2.0` is not
-//! published.
+//! mode selects it in the store. `transfer` and `strike_staking` are run as
+//! the loader fixtures in `registrations/valid/`; `transfer` and every
+//! documented operation also run as the reviewed hosted bundles in
+//! `deploy/hosted/registrations/`, whose pinned registry artifacts are served
+//! offline from `fixtures/registry/`.
 //!
 //! The hosted run also checks the selection is what scopes it: a second user,
 //! who selected nothing, sees only the fixed tools and cannot call the
@@ -75,9 +74,11 @@ struct Case {
     /// The protocol scope the bundle declares.
     scope: &'static str,
     network: &'static str,
-    tool: &'static str,
+    tool: String,
     arguments: Value,
     tx_hash: &'static str,
+    /// The recorded `trp.resolve` response, under `fixtures/`.
+    recording: String,
 }
 
 fn transfer() -> Case {
@@ -87,9 +88,10 @@ fn transfer() -> Case {
         profile: "preprod",
         scope: "unknown",
         network: "preprod",
-        tool: "transfer_preprod_transfer",
+        tool: "transfer_preprod_transfer".to_string(),
         arguments: common::transfer_args(),
         tx_hash: common::TRANSFER_HASH,
+        recording: "trp/transfer_preprod.json".to_string(),
     }
 }
 
@@ -102,13 +104,14 @@ fn strike() -> Case {
         slug: "strike_staking",
         profile: "mainnet",
         network: "mainnet",
-        tool: "strike_staking_mainnet_withdraw_stake",
+        tool: "strike_staking_mainnet_withdraw_stake".to_string(),
         arguments: json!({
             "owner_pkh": "fd9de51c9c700d8c5c0f9adccf1daee47a6119922feae24f10771c56",
             "staking_utxo": "df2e035dfb80b27aafaa766818be5375f836a0c0d05c6b045928e375e0e122fe#0",
             "staker": "addr1q87emegun3cqmrzup7ddenca4mj85cgejgh74cj0zpm3c435zrq0euvqekgale2ak7rza3lafk4gq93lxm2w2gk2mmcs0uj0c2"
         }),
         tx_hash: "22d2ae9c4d076acac2779bfcc1a2a327b788bfafe9022a7c5e81c8671f824875",
+        recording: "trp/strike_staking_mainnet.json".to_string(),
     }
 }
 
@@ -126,6 +129,124 @@ fn hosted_transfer() -> Case {
     }
 }
 
+/// The documented operation of each reviewed hosted bundle besides
+/// `transfer`: slug, profile (also the network), transaction and the hash of
+/// the unsigned transaction recorded for it.
+const DOCUMENTED: [(&str, &str, &str, &str); 15] = [
+    (
+        "asteria",
+        "mainnet",
+        "create_ship",
+        "67ba40d8dfcca152b2ee8af57c6a5ffe59b1ad6054f0bd102a89fd1feae12452",
+    ),
+    (
+        "bodega_market",
+        "mainnet",
+        "buy_position_yes",
+        "64ceb59a282d736782a96466d4a075cea5ec28cd54db014efa37155271dd8bf9",
+    ),
+    (
+        "dano_clmm",
+        "preprod",
+        "swap_single_pool",
+        "e04d43c3b0ea63cc1ee46f182e69ca1ba5d9650c2e75e298adbe8fa884b60d4f",
+    ),
+    (
+        "fluid_aquarium",
+        "mainnet",
+        "create_babel_tank",
+        "498657207c7355b69b0dd6911e0d30237eab29e0897efc60382094121c6a7e9a",
+    ),
+    (
+        "githoney_badges",
+        "preprod",
+        "mint_badge",
+        "5fc46f9a58825b878fcac9f68576a5469f5a06fe060e1690829b049d2e6e253e",
+    ),
+    (
+        "githoney_bounties",
+        "preprod",
+        "assign_bounty",
+        "b70cf8a88b9fd0bd6cd40faf34ab576ebcccf01c84a95dfd19a40ef158c5fdd9",
+    ),
+    (
+        "hydra_heads",
+        "preprod",
+        "deposit",
+        "69f4ad0b11d526129043deae4aef1a7224928bf22f052c190bb16e8dc420d4a1",
+    ),
+    (
+        "indigo",
+        "mainnet",
+        "create_staking",
+        "23d628837e50470e17a083691fa8734cc2d72ba6e2a2c8492191c9174ad1cd40",
+    ),
+    (
+        "liqwid_v2",
+        "preview",
+        "supply_ada",
+        "f54de8481692c5a1a37e3a7c9ab25c01c593fe3a4b770f280336e5c688ada540",
+    ),
+    (
+        "minswap_v2",
+        "preprod",
+        "place_exact_in_order",
+        "b7efe253908168a138fa61c45b3c1fb2a312d72238a40fe4ba89a843a96197b5",
+    ),
+    (
+        "partner_chain_gov",
+        "preprod",
+        "register_candidate",
+        "7c82f3952f96c8a3298124875f46c5168780fa6b29c9e761e939205156eee2c3",
+    ),
+    (
+        "snek_fun",
+        "mainnet",
+        "place_buy_order",
+        "481f1ecd12fca60ab158e928a3df19a650dd96dc91c8c92d1c70bb7675ec8b09",
+    ),
+    (
+        "strike_staking",
+        "mainnet",
+        "stake",
+        "ee1b346c1c5d7598386acbacd58785393a7f8b408b35704134ef8dbf272906d9",
+    ),
+    (
+        "vyfi",
+        "mainnet",
+        "swap_a_to_b",
+        "89cdafc446c534fa90c08780f7618c14f5a8ee30bcc49ef176e7b85926b5b3ad",
+    ),
+    (
+        "wingriders_v2",
+        "mainnet",
+        "place_swap_request",
+        "1b92e15f68ae41ea577c4df490a36e1848d24956e2073c4cbb846dafe295d2af",
+    ),
+];
+
+/// The hosted bundle `slug` called with its documented operation.
+fn documented(slug: &str) -> Case {
+    let (slug, profile, tx, tx_hash) = DOCUMENTED
+        .into_iter()
+        .find(|(name, ..)| *name == slug)
+        .unwrap_or_else(|| panic!("{slug} has no documented operation"));
+    let recorded = format!("trp/hosted/{slug}_{profile}");
+    let arguments = std::fs::read(fixtures().join(format!("{recorded}.args.json")))
+        .expect("the recorded arguments");
+    Case {
+        bundle: Bundle::Hosted,
+        slug,
+        profile,
+        scope: "open-tx3",
+        network: profile,
+        tool: format!("{slug}_{profile}_{tx}"),
+        arguments: serde_json::from_slice(&arguments).expect("arguments are JSON"),
+        tx_hash,
+        recording: format!("{recorded}.json"),
+    }
+}
+
 /// The `tools/call` message every mode is sent.
 fn call_message(case: &Case) -> Value {
     json!({
@@ -139,8 +260,7 @@ fn call_message(case: &Case) -> Value {
 /// A resolver answering `trp.resolve` with the case's recorded response.
 async fn resolver(case: &Case) -> MockServer {
     let recorded =
-        std::fs::read(fixtures().join(format!("trp/{}_{}.json", case.slug, case.profile)))
-            .expect("the recorded TRP response");
+        std::fs::read(fixtures().join(&case.recording)).expect("the recorded TRP response");
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(body_partial_json(json!({ "method": "trp.resolve" })))
@@ -646,4 +766,51 @@ async fn hosted_transfer_preprod_is_the_same_hosted_and_self_hosted() {
 #[tokio::test(flavor = "multi_thread")]
 async fn strike_staking_mainnet_is_the_same_hosted_and_self_hosted() {
     check_parity(strike()).await;
+}
+
+/// Every reviewed hosted bundle has a documented operation, or is `transfer`.
+#[test]
+fn every_hosted_bundle_has_a_recorded_operation() {
+    let mut hosted: Vec<String> = std::fs::read_dir(hosted_dir())
+        .expect("read deploy/hosted/registrations")
+        .map(|entry| entry.expect("entry").path())
+        .filter(|path| path.is_dir())
+        .map(|path| {
+            path.file_name()
+                .expect("a name")
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| !name.starts_with('.') && name != "transfer")
+        .collect();
+    hosted.sort();
+    let documented: Vec<&str> = DOCUMENTED.iter().map(|(slug, ..)| *slug).collect();
+    assert_eq!(hosted, documented);
+}
+
+macro_rules! documented_parity {
+    ($($test:ident => $slug:literal,)*) => {$(
+        #[tokio::test(flavor = "multi_thread")]
+        async fn $test() {
+            check_parity(documented($slug)).await;
+        }
+    )*};
+}
+
+documented_parity! {
+    hosted_asteria_is_the_same_hosted_and_self_hosted => "asteria",
+    hosted_bodega_market_is_the_same_hosted_and_self_hosted => "bodega_market",
+    hosted_dano_clmm_is_the_same_hosted_and_self_hosted => "dano_clmm",
+    hosted_fluid_aquarium_is_the_same_hosted_and_self_hosted => "fluid_aquarium",
+    hosted_githoney_badges_is_the_same_hosted_and_self_hosted => "githoney_badges",
+    hosted_githoney_bounties_is_the_same_hosted_and_self_hosted => "githoney_bounties",
+    hosted_hydra_heads_is_the_same_hosted_and_self_hosted => "hydra_heads",
+    hosted_indigo_is_the_same_hosted_and_self_hosted => "indigo",
+    hosted_liqwid_v2_is_the_same_hosted_and_self_hosted => "liqwid_v2",
+    hosted_minswap_v2_is_the_same_hosted_and_self_hosted => "minswap_v2",
+    hosted_partner_chain_gov_is_the_same_hosted_and_self_hosted => "partner_chain_gov",
+    hosted_snek_fun_is_the_same_hosted_and_self_hosted => "snek_fun",
+    hosted_strike_staking_is_the_same_hosted_and_self_hosted => "strike_staking",
+    hosted_vyfi_is_the_same_hosted_and_self_hosted => "vyfi",
+    hosted_wingriders_v2_is_the_same_hosted_and_self_hosted => "wingriders_v2",
 }

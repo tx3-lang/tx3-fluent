@@ -1,0 +1,8 @@
+{
+  "owner": "addr1q9ckjt72ku92z462xspn8dqplcj9yg306js35c3878npmwj38t7l5cc6pek9wzfcqqr0mcmxlz6mynjfsehkzkt3m80s7u8zm9",
+  "owner_pkh": "71692fcab70aa1574a340333b401fe2452222fd4a11a6227f1e61dba",
+  "owner_stake_key": "513afdfa631a0e6c5709380006fde366f8b5b24e49866f615971d9df",
+  "offer_lovelace": 100000000,
+  "min_receive": 34894,
+  "deadline_ms": 1796955749000
+}

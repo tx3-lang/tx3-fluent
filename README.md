@@ -183,8 +183,8 @@ prints one TOML `[[registration]]` table per registration (slug, protocol,
 network, profile, revision, digests, bundle) and one `[[rejected]]` table per
 rejected bundle (bundle, error code, message). A registry-sourced registration
 adds a `[registration.provenance]` table: `registry_url`, `ref`,
-`manifest_digest`, and, when the manifest has them, `source_digest` and
-`source_revision`. It exits non-zero when any bundle is rejected or the
+`manifest_digest`, `skill_digest`, and, when the manifest has them,
+`source_digest` and `source_revision`. It exits non-zero when any bundle is rejected or the
 directory cannot be read.
 
 ```sh
@@ -874,9 +874,10 @@ Nothing the engine logs contains an argument value or an API key.
   `Registration` exposes its `Manifest`, `SkillDocument`, TII, digests,
   revision and, for registry bundles, `provenance()`, and cannot be changed
   once loaded.
-- `fluent_core::registry`: `OciFetcher::fetch_tii(&RegistrySource)` returns a
-  `FetchedArtifact` (the verified TII bytes, its `Provenance` and whether it
-  came from the cache) or a `FetchError` naming the failed check.
+- `fluent_core::registry`: `OciFetcher::fetch_artifact(&RegistrySource)`
+  returns a `FetchedArtifact` (the verified TII and skill bytes, its
+  `Provenance` and whether it came from the cache) or a `FetchError` naming
+  the failed check.
 - `fluent_core::catalog`: `build_tools(&Registration)` and `fixed_tools()`
   return `ToolDescriptor`s (`name`, `title`, `description`, `input_schema`,
   `output_schema`, `annotations`, `registration_slug`, `tx_name`);

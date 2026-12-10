@@ -1,5 +1,5 @@
-# Rule: the skill must bind this TII. Its tii_digest is the Strike TII's.
-slug = "wrong_skill_binding"
+# Rule: a skill must not carry the removed binding keys. This one keeps `network`.
+slug = "old_frontmatter"
 
 [protocol]
 scope = "unknown"

@@ -43,7 +43,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use fluent_core::catalog::{
-    self, GET_SKILL_TOOL, INSPECT_ADDRESS_TOOL, SkillProtocol, SkillResult, ToolDescriptor,
+    self, GET_SKILL_TOOL, INSPECT_ADDRESS_TOOL, SkillResult, ToolDescriptor,
 };
 use fluent_core::{Catalog, Engine, FluentError, PrepareRequest, Registration, address};
 use futures_util::FutureExt;
@@ -300,7 +300,7 @@ impl FluentHandler {
             .collect();
 
         if let Some(registration) = registrations.iter().find(|r| r.slug() == protocol) {
-            return Ok(skill_result(registration));
+            return catalog::skill_result(registration);
         }
         let matching: Vec<&&Arc<Registration>> = registrations
             .iter()
@@ -313,7 +313,7 @@ impl FluentHandler {
             [] => Err(FluentError::UnknownProtocol {
                 protocol: protocol.to_string(),
             }),
-            [registration] => Ok(skill_result(registration)),
+            [registration] => catalog::skill_result(registration),
             several => Err(FluentError::InvalidArguments {
                 reason: format!(
                     "protocol {protocol} has several registrations; name one by slug: {}",
@@ -501,24 +501,6 @@ fn to_tool(descriptor: &ToolDescriptor) -> Tool {
 /// A schema's top-level object; the catalog only builds object schemas.
 fn object(schema: &Value) -> JsonObject {
     schema.as_object().cloned().unwrap_or_default()
-}
-
-fn skill_result(registration: &Registration) -> SkillResult {
-    let protocol = &registration.manifest().protocol;
-    let skill = registration.skill();
-    SkillResult {
-        protocol: SkillProtocol {
-            scope: protocol.scope.clone(),
-            name: protocol.name.clone(),
-            version: protocol.version.clone(),
-            registration_slug: registration.slug().to_string(),
-            registration_revision: registration.revision().to_string(),
-            network: registration.network(),
-        },
-        skill_revision: skill.revision,
-        dependencies: skill.dependencies.clone(),
-        markdown: skill.body.clone(),
-    }
 }
 
 /// The one string argument `name` of a fixed tool; any other argument is

@@ -1,0 +1,15 @@
+# Rule: every skill dependency names a transaction of the TII. `swap` is not one.
+slug = "unknown_dependency"
+
+[protocol]
+scope = "unknown"
+name = "unknown"
+version = "0.0.1"
+source = "local"
+
+[skill]
+path = "SKILL.md"
+
+[deployment]
+profile = "preprod"
+network = "preprod"

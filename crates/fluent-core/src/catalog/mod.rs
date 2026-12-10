@@ -15,7 +15,9 @@
 //! - **output schema** the [`PreparedTransaction`] schema;
 //! - **annotations** read-only, not destructive, not idempotent, open world.
 //!
-//! [`fixed_tools`] describes `fluent_get_skill` and `fluent_inspect_address`.
+//! [`fixed_tools`] describes `fluent_get_skill` and `fluent_inspect_address`;
+//! [`skill_result`] builds what `fluent_get_skill` returns, the skill body
+//! with a generated deployment section (see [`deployment_section`]).
 //! [`all_tools`] returns both for a whole [`Catalog`] and rejects duplicate
 //! names, which would make a tool unreachable.
 
@@ -121,8 +123,37 @@ pub struct SkillResult {
     pub skill_revision: u32,
     /// What the assistant must obtain outside Fluent, and for which transactions.
     pub dependencies: Vec<SkillDependency>,
-    /// The skill's Markdown body.
+    /// How this server deploys the protocol.
+    pub deployment: SkillDeployment,
+    /// The skill's Markdown body, with the generated deployment section after
+    /// its title.
     pub markdown: String,
+}
+
+/// How a server deploys the protocol a [`SkillResult`] explains: what the
+/// skill itself never names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SkillDeployment {
+    /// The TII profile supplying deployment values.
+    pub profile: String,
+    /// The network the deployment serves.
+    pub network: Network,
+    /// The tool preparing each transaction, in transaction name order.
+    pub tools: Vec<DeploymentTool>,
+    /// The parties and environment fields the profile binds, which the user
+    /// is never asked for, in name order.
+    pub bound: Vec<String>,
+}
+
+/// The tool preparing one transaction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentTool {
+    /// The transaction, as the TII names it.
+    pub tx: String,
+    /// The tool name.
+    pub tool: String,
 }
 
 /// The registration a [`SkillResult`] is bound to.
@@ -141,6 +172,123 @@ pub struct SkillProtocol {
     pub registration_revision: String,
     /// The network the registration serves.
     pub network: Network,
+}
+
+/// What `fluent_get_skill` returns for `registration`.
+///
+/// Fails like [`build_tools`] when a tool name cannot be built; a loaded
+/// catalog has already passed that check.
+pub fn skill_result(registration: &Registration) -> Result<SkillResult, FluentError> {
+    let tools = build_tools(registration)?
+        .into_iter()
+        .filter_map(|tool| {
+            Some(DeploymentTool {
+                tx: tool.tx_name?,
+                tool: tool.name,
+            })
+        })
+        .collect();
+    let profile = registration.profile();
+    let mut bound: BTreeSet<String> = BTreeSet::new();
+    if let Some(values) = registration.tii().profiles.get(profile) {
+        bound.extend(values.parties.keys().cloned());
+        if let Some(environment) = values.environment.as_object() {
+            bound.extend(environment.keys().cloned());
+        }
+    }
+    let deployment = SkillDeployment {
+        profile: profile.to_string(),
+        network: registration.network(),
+        tools,
+        bound: bound.into_iter().collect(),
+    };
+    let skill = registration.skill();
+    let section = deployment_section(&registration.protocol_id(), &deployment);
+    Ok(SkillResult {
+        protocol: SkillProtocol {
+            scope: registration.manifest().protocol.scope.clone(),
+            name: registration.manifest().protocol.name.clone(),
+            version: registration.manifest().protocol.version.clone(),
+            registration_slug: registration.slug().to_string(),
+            registration_revision: registration.revision().to_string(),
+            network: registration.network(),
+        },
+        skill_revision: skill.revision,
+        dependencies: skill.dependencies.clone(),
+        markdown: insert_section(&skill.body, &section),
+        deployment,
+    })
+}
+
+/// The generated `## Deployment` section for `protocol` (`scope/name:version`)
+/// under `deployment`, ending with a newline.
+pub fn deployment_section(protocol: &str, deployment: &SkillDeployment) -> String {
+    let network = deployment.network;
+    let tools = deployment
+        .tools
+        .iter()
+        .map(|tool| format!("`{}` is `{}`", tool.tx, tool.tool))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let bound = if deployment.bound.is_empty() {
+        "nothing".to_string()
+    } else {
+        deployment.bound.join(", ")
+    };
+    format!(
+        "## Deployment\n\
+         \n\
+         Tx3 Fluent serves this protocol, {protocol}, on {network} (profile `{profile}`).\n\
+         \n\
+         - Tools: {tools}.\n\
+         - Set by the deployment, never ask the user for: {bound}.\n\
+         - Addresses: {addresses}\n\
+         - Run `{INSPECT_ADDRESS_TOOL}` on every address before using it, and check its network \
+         against {network}.\n\
+         - Every tool prepares an UNSIGNED transaction. Nothing is signed or submitted.\n",
+        profile = deployment.profile,
+        addresses = address_line(network),
+    )
+}
+
+/// What addresses and amounts look like on `network`.
+fn address_line(network: Network) -> String {
+    let testnet = |name: &str, other: &str| {
+        format!(
+            "{name} addresses start with `addr_test1`, stake addresses with `stake_test1`, and \
+             look the same as {other} addresses: confirm the network with the user. {name} ADA \
+             has no monetary value; the Cardano testnet faucet gives test ADA."
+        )
+    };
+    match network {
+        Network::Mainnet => "Mainnet addresses start with `addr1`, stake addresses with \
+                             `stake1`. Amounts are real ADA."
+            .to_string(),
+        Network::Preprod => testnet("Preprod", "preview"),
+        Network::Preview => testnet("Preview", "preprod"),
+    }
+}
+
+/// `body` with `section` after its first line when that line is a `# `
+/// title, and before it otherwise; a blank line separates them.
+fn insert_section(body: &str, section: &str) -> String {
+    let (title, rest) = match body.split_once('\n') {
+        Some((first, rest)) => (first, rest),
+        None => (body, ""),
+    };
+    if !title.starts_with("# ") {
+        return format!("{section}\n{body}");
+    }
+    let title = title.trim_end_matches('\r');
+    let rest = rest
+        .strip_prefix("\r\n")
+        .or(rest.strip_prefix('\n'))
+        .unwrap_or(rest);
+    if rest.is_empty() {
+        format!("{title}\n\n{section}")
+    } else {
+        format!("{title}\n\n{section}\n{rest}")
+    }
 }
 
 /// One tool per transaction of `registration`, in transaction name order.
@@ -715,5 +863,66 @@ mod tests {
             assert!(!text.contains("$defs"), "{text}");
             assert_eq!(schema["type"], json!("object"));
         }
+    }
+
+    #[test]
+    fn the_section_follows_a_title_and_precedes_anything_else() {
+        let section = "## Deployment\n\nText.\n";
+        assert_eq!(
+            insert_section("# Swap\n\n## Purpose\n", section),
+            "# Swap\n\n## Deployment\n\nText.\n\n## Purpose\n"
+        );
+        assert_eq!(
+            insert_section("# Swap\n## Purpose\n", section),
+            "# Swap\n\n## Deployment\n\nText.\n\n## Purpose\n"
+        );
+        assert_eq!(
+            insert_section("# Swap", section),
+            "# Swap\n\n## Deployment\n\nText.\n"
+        );
+        assert_eq!(
+            insert_section("## Purpose\n", section),
+            "## Deployment\n\nText.\n\n## Purpose\n"
+        );
+        assert_eq!(insert_section("", section), "## Deployment\n\nText.\n\n");
+    }
+
+    #[test]
+    fn the_section_names_tools_bound_values_and_the_network() {
+        let deployment = SkillDeployment {
+            profile: "mainnet".to_string(),
+            network: Network::Mainnet,
+            tools: vec![
+                DeploymentTool {
+                    tx: "Quote".to_string(),
+                    tool: "acme_swap_quote".to_string(),
+                },
+                DeploymentTool {
+                    tx: "swap".to_string(),
+                    tool: "acme_swap_swap".to_string(),
+                },
+            ],
+            bound: vec!["Pool".to_string(), "fee_bps".to_string()],
+        };
+        assert_eq!(
+            deployment_section("acme/swap:1.0.0", &deployment),
+            "## Deployment\n\
+             \n\
+             Tx3 Fluent serves this protocol, acme/swap:1.0.0, on mainnet (profile `mainnet`).\n\
+             \n\
+             - Tools: `Quote` is `acme_swap_quote`; `swap` is `acme_swap_swap`.\n\
+             - Set by the deployment, never ask the user for: Pool, fee_bps.\n\
+             - Addresses: Mainnet addresses start with `addr1`, stake addresses with `stake1`. \
+             Amounts are real ADA.\n\
+             - Run `fluent_inspect_address` on every address before using it, and check its \
+             network against mainnet.\n\
+             - Every tool prepares an UNSIGNED transaction. Nothing is signed or submitted.\n"
+        );
+        assert_eq!(
+            address_line(Network::Preview),
+            "Preview addresses start with `addr_test1`, stake addresses with `stake_test1`, and \
+             look the same as preprod addresses: confirm the network with the user. Preview ADA \
+             has no monetary value; the Cardano testnet faucet gives test ADA."
+        );
     }
 }

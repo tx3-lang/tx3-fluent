@@ -108,11 +108,13 @@ spec:
             items:
               - key: fluent.toml
                 path: fluent.toml
-              {{- range $slug, $_ := .Values.registrations }}
+              {{- range $slug, $bundle := .Values.registrations }}
               - key: {{ $slug }}.registration.toml
                 path: registrations/{{ $slug }}/registration.toml
+              {{- if $bundle.skill }}
               - key: {{ $slug }}.SKILL.md
                 path: registrations/{{ $slug }}/SKILL.md
+              {{- end }}
               {{- end }}
         - name: data
           {{- if .Values.persistence.enabled }}

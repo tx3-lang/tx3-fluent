@@ -32,13 +32,14 @@ config: ""
 # ships, for example
 #
 #   --set-file registrations.transfer_preprod.registration=…/registration.toml
-#   --set-file registrations.transfer_preprod.skill=…/SKILL.md
 #
-# Each bundle is `registration.toml` plus `SKILL.md`, so its `[skill].path`
-# must be `SKILL.md`. Registry-sourced bundles carry no TII; the server fetches
-# it by digest at start. The bundle directory is read-only, so the registry
-# cache cannot be written and the artifact is fetched on every start (a
-# warning in the log, not an error).
+# Each bundle is `registration.toml`, plus an optional `skill`. Registry-sourced
+# bundles carry neither a TII nor a skill: the server fetches the artifact by
+# digest at start and takes both from it, so leave `skill` unset for them. A
+# local bundle sets `skill`, rendered as `SKILL.md`, so its `[skill].path`
+# must be `SKILL.md`, the default. The bundle directory is read-only, so the
+# registry cache cannot be written and the artifact is fetched on every start
+# (a warning in the log, not an error).
 registrations: {}
 
 # Secret whose keys become the container's environment: the variables that

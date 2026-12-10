@@ -52,8 +52,75 @@
           },
           "type": "array"
         },
+        "deployment": {
+          "additionalProperties": false,
+          "description": "How this server deploys the protocol.",
+          "properties": {
+            "bound": {
+              "description": "The parties and environment fields the profile binds, which the user\nis never asked for, in name order.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "network": {
+              "description": "The network the deployment serves.",
+              "oneOf": [
+                {
+                  "const": "mainnet",
+                  "description": "Cardano mainnet.",
+                  "type": "string"
+                },
+                {
+                  "const": "preprod",
+                  "description": "The preprod testnet.",
+                  "type": "string"
+                },
+                {
+                  "const": "preview",
+                  "description": "The preview testnet.",
+                  "type": "string"
+                }
+              ]
+            },
+            "profile": {
+              "description": "The TII profile supplying deployment values.",
+              "type": "string"
+            },
+            "tools": {
+              "description": "The tool preparing each transaction, in transaction name order.",
+              "items": {
+                "additionalProperties": false,
+                "description": "The tool preparing one transaction.",
+                "properties": {
+                  "tool": {
+                    "description": "The tool name.",
+                    "type": "string"
+                  },
+                  "tx": {
+                    "description": "The transaction, as the TII names it.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "tx",
+                  "tool"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "profile",
+            "network",
+            "tools",
+            "bound"
+          ],
+          "type": "object"
+        },
         "markdown": {
-          "description": "The skill's Markdown body.",
+          "description": "The skill's Markdown body, with the generated deployment section after\nits title.",
           "type": "string"
         },
         "protocol": {
@@ -122,6 +189,7 @@
         "protocol",
         "skill_revision",
         "dependencies",
+        "deployment",
         "markdown"
       ],
       "title": "SkillResult",

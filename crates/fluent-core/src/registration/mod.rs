@@ -2,13 +2,13 @@
 //! [`Catalog`].
 //!
 //! `[registrations].dir` holds one subdirectory per registration. Each bundle
-//! contains a [`Manifest`] (`registration.toml`), a [`SkillDocument`]
-//! (`SKILL.md` unless the manifest names another path) and, for
-//! `source = "local"` only, the TII (`protocol.tii` unless the manifest names
-//! another path). Registry-sourced bundles carry no TII copy: their TII is
-//! fetched with an [`OciFetcher`] and cached in [`CACHE_DIR`]; see
-//! [`crate::registry`]. Entries whose names start with `.` and plain files are
-//! skipped.
+//! contains a [`Manifest`] (`registration.toml`) and, for `source = "local"`
+//! only, the TII (`protocol.tii` unless the manifest names another path) and
+//! a [`SkillDocument`] (`SKILL.md` unless `[skill]` names another path).
+//! Registry-sourced bundles carry neither: their TII and skill are the layers
+//! of the pinned artifact, fetched with an [`OciFetcher`] and cached in
+//! [`CACHE_DIR`]; see [`crate::registry`]. Entries whose names start with `.`
+//! and plain files are skipped.
 //!
 //! [`load_dir`] loads every bundle, rejecting each one that breaks a rule with
 //! a [`FluentError`] whose message names the bundle and the rule. Registrations
@@ -16,8 +16,8 @@
 //!
 //! # Digests and revision
 //!
-//! `tii_digest` and `skill_digest` are `sha256:<hex>` over the exact file
-//! bytes. The revision is the first 12 hex digits of the SHA-256 of the UTF-8
+//! `tii_digest` and `skill_digest` are `sha256:<hex>` over the exact bytes,
+//! whether they come from a layer or from a file. The revision is the first 12 hex digits of the SHA-256 of the UTF-8
 //! string `{tii_digest}{skill_digest}{profile}{network}`, with the digests in
 //! their `sha256:<hex>` form; see [`revision`].
 
@@ -41,10 +41,10 @@ pub use manifest::{
     ManifestProtocol, ManifestSkill, Network, ProtocolSource, RegistrySource, is_sha256_digest,
     is_slug,
 };
-pub use skill::{SkillDependency, SkillDocument};
+pub use skill::{REMOVED_KEYS, SkillDependency, SkillDocument};
 
-/// A validated registration: a protocol's TII bound to its consumption skill
-/// and one deployment profile. Immutable once loaded.
+/// A validated registration: a protocol's TII and consumption skill bound to
+/// one deployment profile. Immutable once loaded.
 #[derive(Debug, Clone)]
 pub struct Registration {
     bundle: PathBuf,
@@ -60,8 +60,8 @@ pub struct Registration {
 }
 
 impl Registration {
-    /// Loads and validates the bundle in `bundle`. A registry-sourced TII is
-    /// fetched with the default [`OciFetcher`], caching in the [`CACHE_DIR`]
+    /// Loads and validates the bundle in `bundle`. A registry-sourced
+    /// artifact is fetched with the default [`OciFetcher`], caching in the [`CACHE_DIR`]
     /// beside the bundle.
     ///
     /// Every failure is reported with the bundle path: a broken network rule
@@ -96,34 +96,45 @@ impl Registration {
             reject(format!("invalid {MANIFEST_FILE}: {}", problems.join("; ")))
         })?;
 
-        let (tii_bytes, provenance) = match (manifest.protocol.source, &manifest.protocol.registry)
-        {
-            (ProtocolSource::Local, _) => {
-                let path = manifest.tii_path();
-                let bytes = fs::read(bundle.join(path))
-                    .map_err(|err| reject(format!("cannot read TII {path}: {err}")))?;
-                (bytes, None)
-            }
-            (ProtocolSource::Registry, registry) => {
-                if bundle.join(DEFAULT_TII_PATH).exists() {
-                    return Err(reject(format!(
-                        "a registry-sourced bundle must not carry {DEFAULT_TII_PATH}: \
-                         its TII comes only from the registry"
-                    )));
+        let (tii_bytes, skill_source, provenance) =
+            match (manifest.protocol.source, &manifest.protocol.registry) {
+                (ProtocolSource::Local, _) => {
+                    let path = manifest.tii_path();
+                    let bytes = fs::read(bundle.join(path))
+                        .map_err(|err| reject(format!("cannot read TII {path}: {err}")))?;
+                    (
+                        bytes,
+                        SkillSource::File(manifest.skill_path().to_string()),
+                        None,
+                    )
                 }
-                // `Manifest::validate` requires the table for this source.
-                let Some(registry) = registry else {
-                    return Err(reject(
-                        "[protocol.registry] is required when source = \"registry\"".to_string(),
-                    ));
-                };
-                let fetched = fetcher
-                    .fetch_tii(registry)
-                    .await
-                    .map_err(|err| reject(err.to_string()))?;
-                (fetched.tii, Some(fetched.provenance))
-            }
-        };
+                (ProtocolSource::Registry, registry) => {
+                    for (file, what) in [(DEFAULT_TII_PATH, "TII"), (DEFAULT_SKILL_PATH, "skill")] {
+                        if bundle.join(file).exists() {
+                            return Err(reject(format!(
+                                "a registry-sourced bundle must not carry {file}: its {what} comes \
+                             only from the registry"
+                            )));
+                        }
+                    }
+                    // `Manifest::validate` requires the table for this source.
+                    let Some(registry) = registry else {
+                        return Err(reject(
+                            "[protocol.registry] is required when source = \"registry\""
+                                .to_string(),
+                        ));
+                    };
+                    let fetched = fetcher
+                        .fetch_artifact(registry)
+                        .await
+                        .map_err(|err| reject(err.to_string()))?;
+                    (
+                        fetched.tii,
+                        SkillSource::Layer(fetched.skill),
+                        Some(fetched.provenance),
+                    )
+                }
+            };
 
         let tii_digest = sha256_digest(&tii_bytes);
         if let Some(expected) = &manifest.artifact.tii_digest
@@ -181,16 +192,21 @@ impl Registration {
             });
         }
 
-        let skill_path = &manifest.skill.path;
-        let skill_bytes = fs::read(bundle.join(skill_path))
-            .map_err(|err| reject(format!("cannot read skill {skill_path}: {err}")))?;
+        let (skill_bytes, skill_name) = match skill_source {
+            SkillSource::File(path) => {
+                let bytes = fs::read(bundle.join(&path))
+                    .map_err(|err| reject(format!("cannot read skill {path}: {err}")))?;
+                (bytes, path)
+            }
+            SkillSource::Layer(bytes) => (bytes, "layer".to_string()),
+        };
         let skill_digest = sha256_digest(&skill_bytes);
         let skill_text = String::from_utf8(skill_bytes)
-            .map_err(|_| reject(format!("invalid skill {skill_path}: not UTF-8")))?;
+            .map_err(|_| reject(format!("invalid skill {skill_name}: not UTF-8")))?;
         let skill = SkillDocument::parse(&skill_text)
-            .map_err(|err| reject(format!("invalid skill {skill_path}: {err}")))?;
-        check_skill_binding(&skill, &manifest, &tii, &tii_digest)
-            .map_err(|problems| reject(format!("incompatible skill binding: {problems}")))?;
+            .map_err(|err| reject(format!("invalid skill {skill_name}: {err}")))?;
+        check_skill_dependencies(&skill, &tii)
+            .map_err(|problems| reject(format!("invalid skill {skill_name}: {problems}")))?;
 
         let revision = revision(&tii_digest, &skill_digest, &deployment.profile, network);
         Ok(Registration {
@@ -267,45 +283,30 @@ impl Registration {
         &self.revision
     }
 
-    /// Where a registry-sourced TII came from; `None` for local bundles.
+    /// Where a registry-sourced artifact came from; `None` for local bundles.
     /// Recorded, not verified: it does not identify the publisher.
     pub fn provenance(&self) -> Option<&Provenance> {
         self.provenance.as_ref()
     }
 }
 
-/// Every problem between a skill's frontmatter and its registration, joined.
-fn check_skill_binding(
-    skill: &SkillDocument,
-    manifest: &Manifest,
-    tii: &TiiFile,
-    tii_digest: &str,
-) -> Result<(), String> {
+/// Where a registration's skill comes from.
+enum SkillSource {
+    /// A file in a local bundle, by its path relative to the bundle.
+    File(String),
+    /// The verified skill layer of a registry artifact.
+    Layer(Vec<u8>),
+}
+
+/// Every skill dependency required for a transaction the TII does not
+/// define, joined.
+fn check_skill_dependencies(skill: &SkillDocument, tii: &TiiFile) -> Result<(), String> {
     let mut problems = Vec::new();
-    let protocol_id = manifest.protocol_id();
-    if skill.protocol != protocol_id {
-        problems.push(format!(
-            "skill protocol is {}, the registration is {protocol_id}",
-            skill.protocol
-        ));
-    }
-    if skill.tii_digest != tii_digest {
-        problems.push(format!(
-            "skill tii_digest is {}, the TII is {tii_digest}",
-            skill.tii_digest
-        ));
-    }
-    if skill.network != manifest.deployment.network {
-        problems.push(format!(
-            "skill network is {}, the registration serves {}",
-            skill.network, manifest.deployment.network
-        ));
-    }
     for dependency in &skill.dependencies {
         for tx in &dependency.required_for {
             if !tii.transactions.contains_key(tx) {
                 problems.push(format!(
-                    "skill dependency `{}` is required for `{tx}`, which the TII does not define",
+                    "dependency `{}` is required for `{tx}`, which the TII does not define",
                     dependency.id
                 ));
             }
@@ -382,10 +383,10 @@ pub struct Loaded {
     pub rejected: Vec<Rejection>,
 }
 
-/// Loads every bundle in `dir`, fetching registry-sourced TII with the
+/// Loads every bundle in `dir`, fetching registry-sourced artifacts with the
 /// default [`OciFetcher`] and caching it in `dir`/[`CACHE_DIR`].
 ///
-/// A bundle that breaks a rule, or whose TII cannot be fetched, is rejected
+/// A bundle that breaks a rule, or whose artifact cannot be fetched, is rejected
 /// on its own and logged; the others still load. Slugs must be unique across
 /// the directory: every bundle claiming a slug that another loaded bundle also
 /// claims is rejected, so neither is served. Fails only when `dir` itself

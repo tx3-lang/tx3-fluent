@@ -16,7 +16,7 @@ pub const MANIFEST_FILE: &str = "registration.toml";
 /// TII path used by local bundles whose manifest names none.
 pub const DEFAULT_TII_PATH: &str = "protocol.tii";
 
-/// Skill path used by bundles whose manifest names none.
+/// Skill path used by local bundles whose manifest names none.
 pub const DEFAULT_SKILL_PATH: &str = "SKILL.md";
 
 /// A parsed `registration.toml`. Unknown keys are errors.
@@ -33,9 +33,10 @@ pub struct Manifest {
     /// `[artifact]`: the TII file and its expected digest.
     #[serde(default)]
     pub artifact: ManifestArtifact,
-    /// `[skill]`: the consumption skill.
-    #[serde(default)]
-    pub skill: ManifestSkill,
+    /// `[skill]`: the consumption skill file; local bundles only. Registry
+    /// bundles take their skill from the artifact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<ManifestSkill>,
     /// `[deployment]`: the TII profile and the network it serves.
     pub deployment: Deployment,
 }
@@ -96,7 +97,7 @@ pub struct ManifestArtifact {
     pub tii_digest: Option<String>,
 }
 
-/// `[skill]`: the consumption skill.
+/// `[skill]`: the consumption skill file of a local bundle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManifestSkill {
@@ -237,6 +238,13 @@ impl Manifest {
                 problems
                     .push("artifact.tii_digest is required when source = \"registry\"".to_string());
             }
+            if self.skill.is_some() {
+                problems.push(
+                    "[skill] is not allowed when source = \"registry\": registry bundles take \
+                     their skill from the artifact"
+                        .to_string(),
+                );
+            }
         }
         if let Some(digest) = &self.artifact.tii_digest {
             check_digest(&mut problems, "artifact.tii_digest", digest);
@@ -244,7 +252,9 @@ impl Manifest {
         if let Some(tii) = &self.artifact.tii {
             check_bundle_path(&mut problems, "artifact.tii", tii);
         }
-        check_bundle_path(&mut problems, "skill.path", &self.skill.path);
+        if let Some(skill) = &self.skill {
+            check_bundle_path(&mut problems, "skill.path", &skill.path);
+        }
 
         if problems.is_empty() {
             Ok(())
@@ -262,6 +272,13 @@ impl Manifest {
     /// The TII path relative to the bundle, for local bundles.
     pub fn tii_path(&self) -> &str {
         self.artifact.tii.as_deref().unwrap_or(DEFAULT_TII_PATH)
+    }
+
+    /// The skill path relative to the bundle, for local bundles.
+    pub fn skill_path(&self) -> &str {
+        self.skill
+            .as_ref()
+            .map_or(DEFAULT_SKILL_PATH, |skill| skill.path.as_str())
     }
 }
 
@@ -334,8 +351,6 @@ mod tests {
         manifest_digest = "sha256:0c9bedc763b421cbec421da2a8becfcdb2058501b25bfdbfb4d0db57a29a3dc0"
         [artifact]
         tii_digest = "sha256:de15465a47728deb3483650e628301e9d19e9c91a584626d4672525bfcba5ca1"
-        [skill]
-        path = "SKILL.md"
         [deployment]
         profile = "mainnet"
         network = "mainnet"
@@ -353,7 +368,8 @@ mod tests {
         let manifest = Manifest::from_toml_str(LOCAL).unwrap();
         manifest.validate().unwrap();
         assert_eq!(manifest.tii_path(), "protocol.tii");
-        assert_eq!(manifest.skill.path, "SKILL.md");
+        assert_eq!(manifest.skill, None);
+        assert_eq!(manifest.skill_path(), "SKILL.md");
         assert_eq!(manifest.artifact.tii_digest, None);
         assert_eq!(manifest.protocol_id(), "acme/transfer:0.1.0");
         assert_eq!(manifest.deployment.network, Network::Preprod);
@@ -429,6 +445,18 @@ mod tests {
     }
 
     #[test]
+    fn registry_source_rejects_a_skill_table() {
+        let text = REGISTRY.replace("[deployment]", "[skill]\npath = \"SKILL.md\"\n[deployment]");
+        assert_eq!(
+            problems(&text),
+            [
+                "[skill] is not allowed when source = \"registry\": registry bundles take their \
+                 skill from the artifact"
+            ]
+        );
+    }
+
+    #[test]
     fn local_source_rejects_a_registry_table() {
         let text = REGISTRY.replace("source = \"registry\"", "source = \"local\"");
         assert_eq!(
@@ -443,7 +471,6 @@ mod tests {
             .replace("sha256:0c9b", "sha256:0C9B")
             .replace("sha256:de15465a47728deb", "md5:de15465a47728deb")
             .replace("https://oci.tx3.land", "oci.tx3.land")
-            .replace("path = \"SKILL.md\"", "path = \"../SKILL.md\"")
             .replace("scope = \"open-tx3\"", "scope = \"\"");
         assert_eq!(
             problems(&text),
@@ -453,8 +480,12 @@ mod tests {
                 "protocol.registry.manifest_digest must be `sha256:` followed by 64 lowercase \
                  hex digits",
                 "artifact.tii_digest must be `sha256:` followed by 64 lowercase hex digits",
-                "skill.path must be a relative path inside the bundle, without `..`",
             ]
+        );
+        let text = format!("{LOCAL}\n[skill]\npath = \"../SKILL.md\"");
+        assert_eq!(
+            problems(&text),
+            ["skill.path must be a relative path inside the bundle, without `..`"]
         );
     }
 

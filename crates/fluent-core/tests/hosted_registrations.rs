@@ -1,13 +1,16 @@
 //! The hosted registrations in `deploy/hosted/registrations/`: every bundle
 //! loads against its pinned registry artifact, served offline from
-//! `tests/fixtures/registry/{repository}/{tag}/`, and every skill follows
-//! `docs/skill-template.md`.
+//! `tests/fixtures/registry/{repository}/{tag}/` (`manifest.json`,
+//! `protocol.tii` and `SKILL.md`, byte for byte as published), every
+//! artifact's skill follows `docs/skill-template.md`, and `fluent_get_skill`
+//! adds the deployment section.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use fluent_core::registration::{Manifest, SkillDocument, load_dir, sha256_digest};
+use fluent_core::catalog::{DeploymentTool, SkillDeployment, skill_result};
+use fluent_core::registration::{Manifest, Network, SkillDocument, load_dir, sha256_digest};
 use serde_json::Value;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -41,6 +44,7 @@ struct Artifact {
     tag: String,
     manifest: Vec<u8>,
     tii: Vec<u8>,
+    skill: Vec<u8>,
 }
 
 impl Artifact {
@@ -66,7 +70,14 @@ impl Artifact {
             tag: tag.to_string(),
             manifest: read("manifest.json"),
             tii: read("protocol.tii"),
+            skill: read("SKILL.md"),
         }
+    }
+
+    /// The artifact's skill, parsed.
+    fn skill(&self) -> SkillDocument {
+        let text = std::str::from_utf8(&self.skill).expect("the skill is UTF-8");
+        SkillDocument::parse(text).unwrap_or_else(|err| panic!("{}: {err}", self.repository))
     }
 
     /// The TII transaction names.
@@ -103,11 +114,6 @@ fn bundles() -> Vec<(String, Manifest)> {
     bundles
 }
 
-fn skill(slug: &str) -> SkillDocument {
-    let text = fs::read_to_string(hosted_dir().join(slug).join("SKILL.md")).expect("read skill");
-    SkillDocument::parse(&text).unwrap_or_else(|err| panic!("{slug}: {err}"))
-}
-
 /// A fresh, empty registrations directory under the test target directory.
 fn scratch(name: &str) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
@@ -122,6 +128,15 @@ fn scratch(name: &str) -> PathBuf {
 
 /// Copies the bundle `name` into `dir`, pointing its registry URL at `url`.
 fn copy_bundle(name: &str, dir: &Path, url: &str) {
+    let files: Vec<_> = fs::read_dir(hosted_dir().join(name))
+        .expect("read bundle")
+        .map(|entry| entry.expect("bundle entry").file_name())
+        .collect();
+    assert_eq!(
+        files,
+        ["registration.toml"],
+        "{name}: a registry bundle holds only its manifest"
+    );
     let source = hosted_dir().join(name);
     let target = dir.join(name);
     fs::create_dir_all(&target).expect("create bundle directory");
@@ -146,8 +161,9 @@ fn the_hosted_bundles_are_the_reviewed_ones() {
     assert_eq!(names, HOSTED);
 }
 
-#[tokio::test]
-async fn every_hosted_bundle_loads_against_its_pinned_artifact() {
+/// The hosted bundles, loaded against a local registry serving their pinned
+/// artifacts once each.
+async fn load_hosted(name: &str) -> (fluent_core::registration::Loaded, MockServer) {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/v2/"))
@@ -155,9 +171,8 @@ async fn every_hosted_bundle_loads_against_its_pinned_artifact() {
         .mount(&server)
         .await;
 
-    let dir = scratch("load");
-    let bundles = bundles();
-    for (name, manifest) in &bundles {
+    let dir = scratch(name);
+    for (name, manifest) in &bundles() {
         let registry = manifest
             .protocol
             .registry
@@ -183,23 +198,32 @@ async fn every_hosted_bundle_loads_against_its_pinned_artifact() {
             .expect(1)
             .mount(&server)
             .await;
-        Mock::given(method("GET"))
-            .and(path(format!(
-                "/v2/{}/blobs/{}",
-                artifact.repository,
-                sha256_digest(&artifact.tii)
-            )))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_raw(artifact.tii, "application/octet-stream"),
-            )
-            .expect(1)
-            .mount(&server)
-            .await;
+        for blob in [artifact.tii, artifact.skill] {
+            Mock::given(method("GET"))
+                .and(path(format!(
+                    "/v2/{}/blobs/{}",
+                    artifact.repository,
+                    sha256_digest(&blob)
+                )))
+                .respond_with(
+                    ResponseTemplate::new(200).set_body_raw(blob, "application/octet-stream"),
+                )
+                .expect(1)
+                .mount(&server)
+                .await;
+        }
         copy_bundle(name, &dir, &server.uri());
     }
 
     let loaded = load_dir(&dir).await.expect("load the hosted bundles");
     assert!(loaded.rejected.is_empty(), "{:?}", loaded.rejected);
+    (loaded, server)
+}
+
+#[tokio::test]
+async fn every_hosted_bundle_loads_against_its_pinned_artifact() {
+    let (loaded, _server) = load_hosted("load").await;
+    let bundles = bundles();
     let slugs: Vec<&str> = loaded.catalog.iter().map(|r| r.slug()).collect();
     assert_eq!(slugs, HOSTED);
 
@@ -214,12 +238,52 @@ async fn every_hosted_bundle_loads_against_its_pinned_artifact() {
             manifest.artifact.tii_digest.as_deref()
         );
 
-        let skill = registration.skill();
-        assert_eq!(skill.name, name.replace('_', "-"));
-        assert_eq!(skill.protocol, registration.protocol_id());
-        assert_eq!(skill.tii_digest, registration.tii_digest());
-        assert_eq!(skill.network, registration.network());
+        let artifact = Artifact::pinned_by(manifest);
+        assert_eq!(registration.skill_digest(), sha256_digest(&artifact.skill));
+        assert_eq!(provenance.skill_digest, registration.skill_digest());
+        assert_eq!(registration.skill(), &artifact.skill());
     }
+}
+
+#[tokio::test]
+async fn get_skill_puts_the_deployment_section_after_the_title() {
+    let (loaded, _server) = load_hosted("get-skill").await;
+    let registration = loaded.catalog.get("transfer_preprod").expect("loaded");
+    let result = skill_result(registration).expect("the skill result");
+
+    assert_eq!(
+        result.deployment,
+        SkillDeployment {
+            profile: "preprod".to_string(),
+            network: Network::Preprod,
+            tools: vec![DeploymentTool {
+                tx: "transfer".to_string(),
+                tool: "transfer_preprod_transfer".to_string(),
+            }],
+            bound: Vec::new(),
+        }
+    );
+    let section = "## Deployment\n\
+        \n\
+        Tx3 Fluent serves this protocol, open-tx3/transfer:0.1.1, on preprod (profile \
+        `preprod`).\n\
+        \n\
+        - Tools: `transfer` is `transfer_preprod_transfer`.\n\
+        - Set by the deployment, never ask the user for: nothing.\n\
+        - Addresses: Preprod addresses start with `addr_test1`, stake addresses with \
+        `stake_test1`, and look the same as preview addresses: confirm the network with the \
+        user. Preprod ADA has no monetary value; the Cardano testnet faucet gives test ADA.\n\
+        - Run `fluent_inspect_address` on every address before using it, and check its network \
+        against preprod.\n\
+        - Every tool prepares an UNSIGNED transaction. Nothing is signed or submitted.\n";
+    let body = &registration.skill().body;
+    let rest = body
+        .strip_prefix("# Transfer\n\n")
+        .expect("the published skill starts with its title");
+    assert_eq!(result.markdown, format!("# Transfer\n\n{section}\n{rest}"));
+    assert_eq!(result.skill_revision, 1);
+    assert_eq!(result.dependencies, registration.skill().dependencies);
+    assert_eq!(result.protocol.version, "0.1.1");
 }
 
 /// The level-two and level-three headings of a Markdown body, outside fenced
@@ -241,11 +305,31 @@ fn headings(body: &str) -> Vec<(usize, &str)> {
     found
 }
 
+/// Words a network-agnostic skill never uses: network names, address
+/// prefixes and Fluent's own tools.
+const DEPLOYMENT_WORDS: [&str; 7] = [
+    "mainnet",
+    "preprod",
+    "preview",
+    "addr1",
+    "addr_test1",
+    "stake1",
+    "fluent_",
+];
+
 #[test]
-fn every_skill_follows_the_template() {
+fn every_artifact_skill_follows_the_template() {
     for (name, manifest) in bundles() {
-        let skill = skill(&name);
+        let skill = Artifact::pinned_by(&manifest).skill();
+        assert_eq!(skill.name, manifest.protocol.name, "{name}");
         assert_eq!(skill.license.as_deref(), Some("Apache-2.0"), "{name}");
+        let lowered = skill.body.to_lowercase();
+        for word in DEPLOYMENT_WORDS {
+            assert!(
+                !lowered.contains(word),
+                "{name}: the skill names `{word}`, which the deployment section states"
+            );
+        }
         assert!(
             skill.description.contains("; use when "),
             "{name}: the description must end by saying when to use the skill"

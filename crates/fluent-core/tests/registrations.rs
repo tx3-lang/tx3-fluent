@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use fluent_core::ErrorCode;
+use fluent_core::catalog::{DeploymentTool, skill_result};
 use fluent_core::registration::{Loaded, Network, Registration, load_dir};
 
 fn fixtures(dir: &str) -> PathBuf {
@@ -118,6 +119,42 @@ async fn loaded_registrations_expose_tii_and_skill() {
     let transfer = loaded.catalog.get("transfer_preprod").unwrap();
     assert!(transfer.protocol().txs().contains_key("transfer"));
     assert_eq!(transfer.tii().protocol.name, "unknown");
+}
+
+#[tokio::test]
+async fn get_skill_lists_every_tool_and_bound_name() {
+    let loaded = load(&fixtures("valid")).await;
+    let strike = loaded.catalog.get("strike_staking_mainnet").unwrap();
+    let result = skill_result(strike).expect("the skill result");
+
+    let tools: Vec<DeploymentTool> = ["add_stake", "stake", "withdraw_stake"]
+        .into_iter()
+        .map(|tx| DeploymentTool {
+            tx: tx.to_string(),
+            tool: format!("strike_staking_mainnet_{tx}"),
+        })
+        .collect();
+    assert_eq!(result.deployment.tools, tools);
+    assert_eq!(
+        result.deployment.bound,
+        [
+            "mint_policy_id",
+            "staking_asset_name",
+            "staking_policy_id",
+            "stakingscript",
+            "strike_script_ref",
+            "tracker_asset_name",
+        ]
+    );
+    assert!(result.markdown.contains(
+        "- Tools: `add_stake` is `strike_staking_mainnet_add_stake`; `stake` is \
+         `strike_staking_mainnet_stake`; `withdraw_stake` is \
+         `strike_staking_mainnet_withdraw_stake`.\n"
+    ));
+    assert!(result.markdown.contains(
+        "- Set by the deployment, never ask the user for: mint_policy_id, staking_asset_name, \
+         staking_policy_id, stakingscript, strike_script_ref, tracker_asset_name.\n"
+    ));
 }
 
 #[tokio::test]

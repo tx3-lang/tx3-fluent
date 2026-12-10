@@ -1,20 +1,22 @@
-# open-tx3/transfer 0.1.0 on preprod, pinned to the published artifact bound by
-# the founder on 2026-09-27: https://tx3.land/protocol/open-tx3/transfer
+# open-tx3/transfer 0.1.1 on preprod, pinned to the artifact republished on
+# 2026-12-10 after the registry rebuild, from open-tx3/acme-protocols commit
+# c6d4704206757fc36ee224405e9fdbcfb5edaf4b (untagged); it replaces the 0.1.0
+# binding of 2026-09-27: https://tx3.land/protocol/open-tx3/transfer
 slug = "transfer_preprod"
 
 [protocol]
 scope = "open-tx3"
 name = "transfer"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry"
 
 [protocol.registry]
 url = "https://oci.tx3.land"
-ref = "open-tx3/transfer:0.1.0"
-manifest_digest = "sha256:b7b32dfa0fb9eda772700f8ba01a4d76084b2ea2e5883cf721db2505c6b35e77"
+ref = "open-tx3/transfer:0.1.1"
+manifest_digest = "sha256:8d0f5230c24c8d2c88b7dc7d37ccd643dc60e6c589d7a2d495ed84b3b04cf46a"
 
 [artifact]
-tii_digest = "sha256:fcc527ea7165969f472870772b64cdbe9b4ad59ad27231790bc484de79983014"
+tii_digest = "sha256:fc399e6e1f42a0f742c690be9adeaf942f5ad954636775f131ee3ff6bdeef793"
 
 [skill]
 path = "SKILL.md"

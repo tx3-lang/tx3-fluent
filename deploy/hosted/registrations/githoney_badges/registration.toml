@@ -1,0 +1,20 @@
+# open-tx3/githoney-badges 0.1.1, pinned to the artifact published from
+# open-tx3/githoney-protocols tag githoney-badges-v0.1.1 (02a526385b6abb90a8a82dd9f4b47527b7b5335b):
+# https://tx3.land/protocol/open-tx3/githoney-badges
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "githoney_badges"
+
+[protocol]
+scope = "open-tx3"
+name = "githoney-badges"
+version = "0.1.1"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/githoney-badges:0.1.1"
+manifest_digest = "sha256:ba0513cb529bd5c34d50287f0cef85f233ba3073f7e834705e2252c455027fdd"
+
+[artifact]
+tii_digest = "sha256:a0e34bd1a4652a75544e31a88403ed49afc2e832a409391705327cecb1fab631"

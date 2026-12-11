@@ -1,0 +1,20 @@
+# open-tx3/bodega-market 0.1.1, pinned to the artifact published from
+# open-tx3/bodega-protocols tag bodega-market-v0.1.1 (152b10f851539ba16e66a39e170f1d9502a9df89):
+# https://tx3.land/protocol/open-tx3/bodega-market
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "bodega_market"
+
+[protocol]
+scope = "open-tx3"
+name = "bodega-market"
+version = "0.1.1"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/bodega-market:0.1.1"
+manifest_digest = "sha256:8d31580ea0891c771cea898a21ee759a1eb9b407f6e9b5d88ef5d7e02dfe82ef"
+
+[artifact]
+tii_digest = "sha256:db73d2d9dee891136d65f986120ea78287a9742451a6bb8a3696b7d38925d2e7"

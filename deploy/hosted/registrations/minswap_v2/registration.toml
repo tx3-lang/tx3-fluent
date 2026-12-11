@@ -1,0 +1,20 @@
+# open-tx3/minswap-v2 0.1.1, pinned to the artifact published from
+# open-tx3/minswap-protocols tag v0.1.1 (49c5f8e853e6d93cd57f6b7384593339e2f9bade):
+# https://tx3.land/protocol/open-tx3/minswap-v2
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "minswap_v2"
+
+[protocol]
+scope = "open-tx3"
+name = "minswap-v2"
+version = "0.1.1"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/minswap-v2:0.1.1"
+manifest_digest = "sha256:15ad601c4b434643453067af8df5bd0183ee091a65d51cd7d71b326b1e82cc0c"
+
+[artifact]
+tii_digest = "sha256:e7c1d647f5c24c329131bda319668c2e698977298e7f996d5d15521e41e0149d"

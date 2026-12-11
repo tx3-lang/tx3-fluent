@@ -1,0 +1,20 @@
+# open-tx3/vyfi 0.1.1, pinned to the artifact published from
+# open-tx3/vyfi-protocols tag vyfi-v0.1.1 (7b00c19c4ba4c21377958a3b9c7b8a913c325af5):
+# https://tx3.land/protocol/open-tx3/vyfi
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "vyfi"
+
+[protocol]
+scope = "open-tx3"
+name = "vyfi"
+version = "0.1.1"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/vyfi:0.1.1"
+manifest_digest = "sha256:7e25e87d74de100d6f668c99c4a208548cb2dd6c1a35e092d0df0a7aa752c053"
+
+[artifact]
+tii_digest = "sha256:e629dbfd5bd608672c09eaa490de424bf2345bc88c61e95123ceb8fb23a3d1b3"

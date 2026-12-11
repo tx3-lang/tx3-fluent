@@ -1,0 +1,20 @@
+# open-tx3/asteria 0.1.1, pinned to the artifact published from
+# open-tx3/txpipe-protocols tag asteria-v0.1.1 (bb0dcad4baa486ce40751152e3e85a4768bb046a):
+# https://tx3.land/protocol/open-tx3/asteria
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "asteria"
+
+[protocol]
+scope = "open-tx3"
+name = "asteria"
+version = "0.1.1"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/asteria:0.1.1"
+manifest_digest = "sha256:3d2f723077ffdb64051971f98c97c5a58d09cc2351e3a248ea5a0e5aeec50cd7"
+
+[artifact]
+tii_digest = "sha256:a06cf8f1615cf7f43fa335400bd3495494c31bc0198ec71fbe47d7a40515134d"

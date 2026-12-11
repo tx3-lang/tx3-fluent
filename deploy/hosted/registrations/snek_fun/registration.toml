@@ -1,0 +1,20 @@
+# open-tx3/snek-fun 0.1.1, pinned to the artifact published from
+# open-tx3/snek-fun-protocols tag snek-fun-v0.1.1 (a1e1910db523a343950be9b90556e9cbd3efe2f7):
+# https://tx3.land/protocol/open-tx3/snek-fun
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "snek_fun"
+
+[protocol]
+scope = "open-tx3"
+name = "snek-fun"
+version = "0.1.1"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/snek-fun:0.1.1"
+manifest_digest = "sha256:0ef0a5355a52718da2f09ab7ad90947b5bc4c06fcc20b799f34f44927ff7743e"
+
+[artifact]
+tii_digest = "sha256:365160f37f5bfae1fa7ca86fe712483c1e520edc5918170bb10dd5ec14d825e9"

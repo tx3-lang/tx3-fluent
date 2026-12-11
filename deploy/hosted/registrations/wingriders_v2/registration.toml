@@ -1,0 +1,20 @@
+# open-tx3/wingriders-v2 0.1.1, pinned to the artifact published from
+# open-tx3/wingriders-protocols tag v0.1.1 (8df0a3a4ef29c36cb670a0c1bad158d0098fddfb):
+# https://tx3.land/protocol/open-tx3/wingriders-v2
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "wingriders_v2"
+
+[protocol]
+scope = "open-tx3"
+name = "wingriders-v2"
+version = "0.1.1"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/wingriders-v2:0.1.1"
+manifest_digest = "sha256:81e7cfbdad9e61df477b71d2825e27d9089c1bf11a78a3fa0551a87dbccfeb5e"
+
+[artifact]
+tii_digest = "sha256:b69e249d79556ddd30feba75c5d0cf3cf8c034eb08ecd79fd6414266f85d3b1f"

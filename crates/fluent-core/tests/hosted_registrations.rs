@@ -16,7 +16,24 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 /// The hosted bundles, by slug; each is also its directory name.
-const HOSTED: [&str; 1] = ["transfer"];
+const HOSTED: [&str; 16] = [
+    "asteria",
+    "bodega_market",
+    "dano_clmm",
+    "fluid_aquarium",
+    "githoney_badges",
+    "githoney_bounties",
+    "hydra_heads",
+    "indigo",
+    "liqwid_v2",
+    "minswap_v2",
+    "partner_chain_gov",
+    "snek_fun",
+    "strike_staking",
+    "transfer",
+    "vyfi",
+    "wingriders_v2",
+];
 
 /// The registry every hosted bundle is pinned to.
 const REGISTRY_URL: &str = "https://oci.tx3.land";

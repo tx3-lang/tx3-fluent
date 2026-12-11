@@ -1,0 +1,1246 @@
+{
+  "components": {
+    "schemas": {
+      "AssetClass": {
+        "properties": {
+          "ac_name": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes"
+          },
+          "ac_policy": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes"
+          }
+        },
+        "required": [
+          "ac_policy",
+          "ac_name"
+        ],
+        "type": "object"
+      },
+      "LockedEntry": {
+        "properties": {
+          "le_end_time": {
+            "type": "integer"
+          },
+          "le_vote_amount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "le_vote_amount",
+          "le_end_time"
+        ],
+        "type": "object"
+      },
+      "OracleIdx": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "OracleRefInputIdx": {
+                "properties": {
+                  "ori_idx": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "ori_idx"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "OracleRefInputIdx"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "OracleOutputIdx": {
+                "properties": {
+                  "oo_idx": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "oo_idx"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "OracleOutputIdx"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "OracleVoid": {
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            },
+            "required": [
+              "OracleVoid"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "SPDecimal": {
+        "properties": {
+          "spd_value": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spd_value"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "environment": {
+    "properties": {
+      "cdp_nft_mint_ref": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Reference UTxO carrying the CDP NFT minting policy script."
+      },
+      "cdp_nft_name": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "CDP NFT asset name (hex of \"CDP\")."
+      },
+      "cdp_nft_policy_id": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Minting policy for the per-CDP authentication NFT."
+      },
+      "cdp_spend_ref": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Reference UTxO carrying the CDP spend validator script."
+      },
+      "iasset_mint_ref": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Reference UTxO carrying the iAsset minting policy script."
+      },
+      "iasset_policy_id": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Minting policy for synthetic iAssets (iUSD, iBTC, iETH, iSOL, ...)."
+      },
+      "indy_name": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "INDY token asset name (hex of \"INDY\")."
+      },
+      "indy_policy_id": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Minting policy for the INDY governance/staking token."
+      },
+      "interest_collection_ref": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Reference UTxO carrying the Interest Collection validator script."
+      },
+      "pyth_state_withdraw_ref": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Reference UTxO: the Pyth State NFT data ref plus the Pyth state-withdraw validator script."
+      },
+      "stability_pool_ref": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Reference UTxO carrying the Stability Pool validator script."
+      },
+      "staking_manager_nft_name": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Staking manager NFT asset name (hex of \"STAKING_MANAGER_NFT\")."
+      },
+      "staking_manager_nft_policy_id": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Minting policy for the singleton STAKING_MANAGER_NFT."
+      },
+      "staking_position_mint_ref": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Reference UTxO carrying the STAKING_POSITION minting policy script."
+      },
+      "staking_position_name": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Staking position NFT asset name (hex of \"STAKING_POSITION\")."
+      },
+      "staking_position_policy_id": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+        "description": "Minting policy for STAKING_POSITION NFTs (minted/burned per position)."
+      },
+      "staking_ref": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Reference UTxO carrying the INDY Staking validator script."
+      },
+      "treasury_ref": {
+        "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+        "description": "Reference UTxO carrying the Treasury validator script (borrow only)."
+      }
+    },
+    "required": [
+      "iasset_policy_id",
+      "cdp_nft_policy_id",
+      "staking_manager_nft_policy_id",
+      "staking_position_policy_id",
+      "indy_policy_id",
+      "cdp_nft_name",
+      "staking_manager_nft_name",
+      "staking_position_name",
+      "indy_name",
+      "cdp_spend_ref",
+      "iasset_mint_ref",
+      "cdp_nft_mint_ref",
+      "stability_pool_ref",
+      "staking_ref",
+      "staking_position_mint_ref",
+      "interest_collection_ref",
+      "pyth_state_withdraw_ref",
+      "treasury_ref"
+    ],
+    "type": "object"
+  },
+  "parties": {
+    "cdpscript": {
+      "description": "CDP Spend validator holding CDP UTxOs (user collateral + CDP NFT)."
+    },
+    "cdpuseraddr": {
+      "description": "Per-user CDP output address: CdpScript payment + user's staking credential."
+    },
+    "feedvalidator": {
+      "description": "Pyth feed validator reward account for the CDP's iAsset/collateral pair; the\ncollateral-asset state datum names its script hash (e.g. iUSD/ADA: 4cb907af…)."
+    },
+    "interestcollectorscript": {
+      "description": "Interest Collection validator holding accrued iAsset interest fees."
+    },
+    "pythstatewithdraw": {
+      "description": "Pyth State withdraw validator whose reward account runs the Pyth price update."
+    },
+    "stabilitypoolscript": {
+      "description": "Stability Pool validator holding iAsset deposits and pool state."
+    },
+    "stakingscript": {
+      "description": "INDY Staking validator holding staked INDY tokens and reward state."
+    },
+    "treasuryscript": {
+      "description": "Treasury validator that collects the debt-minting fee on borrow."
+    },
+    "user": {
+      "description": "The end user interacting with the Indigo protocol."
+    }
+  },
+  "profiles": {
+    "local": {
+      "environment": {},
+      "parties": {}
+    },
+    "mainnet": {
+      "environment": {
+        "cdp_nft_mint_ref": "c0a4c2ad340da8686c723a21b0a029aefee650fcaf5ef964742f499efb7c21f8#0",
+        "cdp_nft_name": "434450",
+        "cdp_nft_policy_id": "708f5e6d597fc038d09a738d7be32edd6ea779d6feb32a53668d9050",
+        "cdp_spend_ref": "ecc36a31eb45bb0d0a70fe43600e12f413c160d0bd4e06a066717f66d98db386#0",
+        "iasset_mint_ref": "8fac023fd9556f66ffdac8cb71879fabd6995480f7ad976213d1e1ee85de75cd#0",
+        "iasset_policy_id": "f66d78b4a3cb3d37afa0ec36461e51ecbde00f26c8f0a68f94b69880",
+        "indy_name": "494e4459",
+        "indy_policy_id": "533bb94a8850ee3ccbe483106489399112b74c905342cb1792a797a0",
+        "interest_collection_ref": "0bcb4681340b20d64c750662e6e18cd2e2cd1c4c29e1ac91148f2ff0d3077cb4#0",
+        "pyth_state_withdraw_ref": "20dedb9c6e51112ac3059366b65c31ee59fc136aa400a16f9d01554fe0da4c6f#0",
+        "stability_pool_ref": "8b76f66191bc65f0a7e4106b85a95b5524329a00049932f75faebdce4651d249#0",
+        "staking_manager_nft_name": "5354414b494e475f4d414e414745525f4e4654",
+        "staking_manager_nft_policy_id": "24b458412c2a7f9acb9c53c7ec4325b36806912ed56d2f91bfcf4d26",
+        "staking_position_mint_ref": "71dc6b81e8832192bb28ecbc6a4f71b6e0dc0407c708f169020804371450b4e7#0",
+        "staking_position_name": "5354414b494e475f504f534954494f4e",
+        "staking_position_policy_id": "fd0d72fafee1d230a74c31ac503a192abd5b71888ae3f94128c1e634",
+        "staking_ref": "03a6b59ef3ca62527282aaf3461f374009392eb8a79aad635196077c17e74b28#0",
+        "treasury_ref": "197fce64a7ebebc18d1f49883b8e4f90e95a2c92e3650d07204ca555a939eb8d#0"
+      },
+      "parties": {
+        "cdpscript": "addr1w9uv08h5qmdsq9u92upnpqq2xf0f6e9xuk0f5aj28k3t70qcxk607",
+        "interestcollectorscript": "addr1w8hw5twjee0a32vp0s7s8fqsvafu6x7uvxryhlr2hz74z8s8drpez",
+        "pythstatewithdraw": "stake179y5jsp7an3waf25masp4zpu2rgw7qzl5eh85ucqht27hssctqs6w",
+        "stabilitypoolscript": "addr1xyw98mt0v9ng0v6q4jpswtkxt2tcwkpuq8tt4cp3fcwkr59cxk92m5cvvr46z6rq3t27sa2e96dhewx8qzp8eh58lx3s9jz2y6",
+        "stakingscript": "addr1wygjn9htqy0jp6kv9r0dsmx7zaa98mfzye8qzvgenjvr5ls2dl3wc",
+        "treasuryscript": "addr1x9r0lcw3vth4c8zdfs9e966pp6q533vu23u496av893z40dcxk92m5cvvr46z6rq3t27sa2e96dhewx8qzp8eh58lx3sr8aa7r"
+      }
+    },
+    "preprod": {
+      "environment": {},
+      "parties": {}
+    },
+    "preview": {
+      "environment": {},
+      "parties": {}
+    }
+  },
+  "protocol": {
+    "name": "indigo",
+    "scope": "open-tx3",
+    "version": "3.0.1"
+  },
+  "tii": {
+    "version": "v1beta0"
+  },
+  "transactions": {
+    "adjust_cdp_burn": {
+      "description": "Repay debt on an ADA-collateral CDP by burning iAssets, settling accrued interest to\nthe interest collector. To withdraw collateral, use withdraw_cdp.",
+      "params": {
+        "properties": {
+          "accumulator": {
+            "description": "Current interest accumulator value to snapshot on the CDP.",
+            "type": "integer"
+          },
+          "burn_amount": {
+            "description": "iAsset burned: -minted_change - interest_fee (the rest of the repay pays the interest).",
+            "type": "integer"
+          },
+          "cdp_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Existing CDP UTxO to adjust."
+          },
+          "collateral_change": {
+            "description": "Collateral change in lovelace; 0 for a repay.",
+            "type": "integer"
+          },
+          "collector_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Current Interest Collection UTxO to co-spend (accrued interest)."
+          },
+          "iasset_config_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO with the iAsset configuration datum."
+          },
+          "iasset_name": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "iAsset asset name held by this CDP."
+          },
+          "iasset_state_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO with the iAsset's collateral-asset state datum."
+          },
+          "interest_fee": {
+            "description": "Accrued interest (iAsset) paid to the interest collector.",
+            "type": "integer"
+          },
+          "interest_oracle_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO with this iAsset's interest oracle datum."
+          },
+          "minted_change": {
+            "description": "iAsset debt delta for the adjust redeemer: minus the iAsset the user repays.",
+            "type": "integer"
+          },
+          "new_collateral": {
+            "description": "New collateral (lovelace) to record on the CDP datum (unchanged for a repay).",
+            "type": "integer"
+          },
+          "new_minted_total": {
+            "description": "New datum debt: old debt + minted_change + interest_fee.",
+            "type": "integer"
+          },
+          "owner_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Owner payment public key hash (28 bytes)."
+          },
+          "price_oracle_idx": {
+            "$ref": "#/components/schemas/OracleIdx",
+            "description": "Price-oracle pointer for the adjust redeemer; OracleVoid (no price check)."
+          },
+          "timestamp_ms": {
+            "description": "POSIX time (ms) used by the validator's time check.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner_pkh",
+          "iasset_name",
+          "cdp_utxo",
+          "collector_utxo",
+          "minted_change",
+          "collateral_change",
+          "burn_amount",
+          "interest_fee",
+          "new_minted_total",
+          "new_collateral",
+          "timestamp_ms",
+          "accumulator",
+          "interest_oracle_utxo",
+          "iasset_config_utxo",
+          "iasset_state_utxo",
+          "price_oracle_idx"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657386a1694576616c506172616da16b45787065637456616c7565826d6364705f7370656e645f726566675574786f526566a1694576616c506172616da16b45787065637456616c75658277696e7465726573745f636f6c6c656374696f6e5f726566675574786f526566a1694576616c506172616da16b45787065637456616c7565826f6961737365745f6d696e745f726566675574786f526566a1694576616c506172616da16b45787065637456616c75658274696e7465726573745f6f7261636c655f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c756582726961737365745f636f6e6669675f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c756582716961737365745f73746174655f7574786f675574786f52656666696e7075747383a3646e616d6563636470657574786f73a1694576616c506172616da16b457870656374496e7075748263636470a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c756582686364705f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647384a1694576616c506172616da16b45787065637456616c7565826c74696d657374616d705f6d7363496e74a1694576616c506172616da16b45787065637456616c7565826d6d696e7465645f6368616e676563496e74a1694576616c506172616da16b45787065637456616c75658271636f6c6c61746572616c5f6368616e676563496e74a1694576616c506172616da16b45787065637456616c7565827070726963655f6f7261636c655f696478a166437573746f6d694f7261636c65496478a3646e616d6569636f6c6c6563746f72657574786f73a1694576616c506172616da16b457870656374496e7075748269636f6c6c6563746f72a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826e636f6c6c6563746f725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616da16b45787065637456616c7565826b6275726e5f616d6f756e7463496e74a1694576616c506172616da16b45787065637456616c7565826c696e7465726573745f66656563496e7463726566644e6f6e65646d616e79f56a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747383a46761646472657373a1694576616c506172616da16b45787065637456616c7565826b6364707573657261646472674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647385a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d65654279746573a166537472756374a26b636f6e7374727563746f7200666669656c647382a166537472696e6760a166537472696e6760a1694576616c506172616da16b45787065637456616c756582706e65775f6d696e7465645f746f74616c63496e74a166537472756374a26b636f6e7374727563746f7200666669656c647382a1694576616c506172616da16b45787065637456616c7565826c74696d657374616d705f6d7363496e74a1694576616c506172616da16b45787065637456616c7565826b616363756d756c61746f7263496e7466616d6f756e74a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6e65775f636f6c6c61746572616c63496e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582716364705f6e66745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826c6364705f6e66745f6e616d6565427974657366616d6f756e74a1664e756d62657201686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c75658277696e746572657374636f6c6c6563746f72736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c64738066616d6f756e74a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e7075748269636f6c6c6563746f72a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826e636f6c6c6563746f725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826c696e7465726573745f66656563496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826475736572674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616da16b45787065637456616c7565826b6275726e5f616d6f756e7463496e74a1694576616c506172616da16b45787065637456616c7565826c696e7465726573745f66656563496e7463726566644e6f6e65646d616e79f56a636f6c6c61746572616cf4a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e7075748263636470a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c756582686364705f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6e65775f636f6c6c61746572616c63496e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582716364705f6e66745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826c6364705f6e66745f6e616d6565427974657366616d6f756e74a1664e756d62657201a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616da16b45787065637456616c7565826b6275726e5f616d6f756e7463496e74a1694576616c506172616da16b45787065637456616c7565826c696e7465726573745f66656563496e74686f7074696f6e616cf46876616c6964697479a26573696e6365a16c4576616c436f6d70696c65726e436f6d70757465546970536c6f7465756e74696ca16b4576616c4275696c74496ea16341646482a16c4576616c436f6d70696c65726e436f6d70757465546970536c6f74a1664e756d626572190258656d696e747380656275726e7381a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826b6275726e5f616d6f756e7463496e746872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656164686f63806a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1664e756d6265721a004c4b4063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "adjust_cdp_mint": {
+      "description": "Deposit ADA collateral into an ADA-collateral CDP, settling accrued interest to the\ninterest collector and updating the CDP datum. To borrow, use borrow_cdp.",
+      "params": {
+        "properties": {
+          "accumulator": {
+            "description": "Current interest accumulator value to snapshot on the CDP.",
+            "type": "integer"
+          },
+          "cdp_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Existing CDP UTxO to adjust."
+          },
+          "collateral_change": {
+            "description": "Collateral added, in lovelace (positive).",
+            "type": "integer"
+          },
+          "collector_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Current Interest Collection UTxO to co-spend (accrued interest)."
+          },
+          "iasset_config_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO with the iAsset configuration datum."
+          },
+          "iasset_name": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "iAsset asset name held by this CDP."
+          },
+          "iasset_state_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO with the iAsset's collateral-asset state datum."
+          },
+          "interest_fee": {
+            "description": "Accrued interest (iAsset) minted to the interest collector.",
+            "type": "integer"
+          },
+          "interest_oracle_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO with this iAsset's interest oracle datum."
+          },
+          "mint_to_user": {
+            "description": "iAsset minted to the user; 0 for a deposit (equals minted_change).",
+            "type": "integer"
+          },
+          "minted_change": {
+            "description": "iAsset debt delta for the adjust redeemer; 0 for a deposit.",
+            "type": "integer"
+          },
+          "new_collateral": {
+            "description": "New collateral (lovelace) to record on the CDP datum: old + collateral_change.",
+            "type": "integer"
+          },
+          "new_minted_total": {
+            "description": "New datum debt: old debt + minted_change + interest_fee.",
+            "type": "integer"
+          },
+          "owner_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Owner payment public key hash (28 bytes)."
+          },
+          "price_oracle_idx": {
+            "$ref": "#/components/schemas/OracleIdx",
+            "description": "Price-oracle pointer for the adjust redeemer; OracleVoid (no price check)."
+          },
+          "timestamp_ms": {
+            "description": "POSIX time (ms) used by the validator's time check.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner_pkh",
+          "iasset_name",
+          "cdp_utxo",
+          "collector_utxo",
+          "minted_change",
+          "collateral_change",
+          "mint_to_user",
+          "interest_fee",
+          "new_minted_total",
+          "new_collateral",
+          "timestamp_ms",
+          "accumulator",
+          "interest_oracle_utxo",
+          "iasset_config_utxo",
+          "iasset_state_utxo",
+          "price_oracle_idx"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657386a1694576616c506172616da16b45787065637456616c7565826d6364705f7370656e645f726566675574786f526566a1694576616c506172616da16b45787065637456616c75658277696e7465726573745f636f6c6c656374696f6e5f726566675574786f526566a1694576616c506172616da16b45787065637456616c7565826f6961737365745f6d696e745f726566675574786f526566a1694576616c506172616da16b45787065637456616c75658274696e7465726573745f6f7261636c655f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c756582726961737365745f636f6e6669675f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c756582716961737365745f73746174655f7574786f675574786f52656666696e7075747383a3646e616d6563636470657574786f73a1694576616c506172616da16b457870656374496e7075748263636470a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c756582686364705f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647384a1694576616c506172616da16b45787065637456616c7565826c74696d657374616d705f6d7363496e74a1694576616c506172616da16b45787065637456616c7565826d6d696e7465645f6368616e676563496e74a1694576616c506172616da16b45787065637456616c75658271636f6c6c61746572616c5f6368616e676563496e74a1694576616c506172616da16b45787065637456616c7565827070726963655f6f7261636c655f696478a166437573746f6d694f7261636c65496478a3646e616d6569636f6c6c6563746f72657574786f73a1694576616c506172616da16b457870656374496e7075748269636f6c6c6563746f72a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826e636f6c6c6563746f725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c75658271636f6c6c61746572616c5f6368616e676563496e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f56a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747383a46761646472657373a1694576616c506172616da16b45787065637456616c7565826b6364707573657261646472674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647385a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d65654279746573a166537472756374a26b636f6e7374727563746f7200666669656c647382a166537472696e6760a166537472696e6760a1694576616c506172616da16b45787065637456616c756582706e65775f6d696e7465645f746f74616c63496e74a166537472756374a26b636f6e7374727563746f7200666669656c647382a1694576616c506172616da16b45787065637456616c7565826c74696d657374616d705f6d7363496e74a1694576616c506172616da16b45787065637456616c7565826b616363756d756c61746f7263496e7466616d6f756e74a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6e65775f636f6c6c61746572616c63496e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582716364705f6e66745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826c6364705f6e66745f6e616d6565427974657366616d6f756e74a1664e756d62657201686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c75658277696e746572657374636f6c6c6563746f72736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c64738066616d6f756e74a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e7075748269636f6c6c6563746f72a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826e636f6c6c6563746f725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826c696e7465726573745f66656563496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826475736572674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c75658271636f6c6c61746572616c5f6368616e676563496e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f56a636f6c6c61746572616cf4a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e7075748263636470a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c756582686364705f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6e65775f636f6c6c61746572616c63496e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582716364705f6e66745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826c6364705f6e66745f6e616d6565427974657366616d6f756e74a1664e756d62657201a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826c6d696e745f746f5f7573657263496e74686f7074696f6e616cf46876616c6964697479a26573696e6365a16c4576616c436f6d70696c65726e436f6d70757465546970536c6f7465756e74696ca16b4576616c4275696c74496ea16341646482a16c4576616c436f6d70696c65726e436f6d70757465546970536c6f74a1664e756d626572190258656d696e747381a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616da16b45787065637456616c7565826c6d696e745f746f5f7573657263496e74a1694576616c506172616da16b45787065637456616c7565826c696e7465726573745f66656563496e746872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656275726e7380656164686f63806a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1664e756d6265721a004c4b4063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "adjust_sp_account": {
+      "description": "[BLOCKED — tx3 u64 integer ceiling: cannot encode the >u64 snapshot decimals it must\npreserve] Submit a Stability Pool account adjustment request for a batcher to process.\nPositive amount deposits iAsset, negative withdraws it.",
+      "params": {
+        "properties": {
+          "account_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Existing Account UTxO to attach the adjustment request to."
+          },
+          "created_at": {
+            "description": "Account creation POSIX time to preserve on the updated account datum.",
+            "type": "integer"
+          },
+          "deposit_change": {
+            "description": "Signed iAsset amount delta requested (positive deposits, negative withdraws).",
+            "type": "integer"
+          },
+          "deposits": {
+            "description": "Per-asset accrued deposits map to preserve on the updated account datum.",
+            "items": {
+              "items": false,
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/components/schemas/AssetClass"
+                },
+                {
+                  "$ref": "#/components/schemas/SPDecimal"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "iasset_name": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "iAsset asset name held by this SP account."
+          },
+          "out_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Payment key hash of the address the batcher returns funds to."
+          },
+          "out_stake": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Stake key hash of the address the batcher returns funds to."
+          },
+          "owner_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Owner payment public key hash (28 bytes)."
+          },
+          "snap_d": {
+            "description": "Account snapshot D value to preserve on the updated account datum.",
+            "type": "integer"
+          },
+          "snap_epoch": {
+            "description": "Account snapshot epoch to preserve on the updated account datum.",
+            "type": "integer"
+          },
+          "snap_p": {
+            "description": "Account snapshot P value to preserve on the updated account datum.",
+            "type": "integer"
+          },
+          "snap_scale": {
+            "description": "Account snapshot scale to preserve on the updated account datum.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner_pkh",
+          "iasset_name",
+          "deposit_change",
+          "out_pkh",
+          "out_stake",
+          "account_utxo",
+          "snap_p",
+          "snap_d",
+          "snap_epoch",
+          "snap_scale",
+          "deposits",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657381a1694576616c506172616da16b45787065637456616c7565827273746162696c6974795f706f6f6c5f726566675574786f52656666696e7075747382a3646e616d65676163636f756e74657574786f73a1694576616c506172616da16b457870656374496e70757482676163636f756e74a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826c6163636f756e745f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7201666669656c647382a1694576616c506172616da16b45787065637456616c7565826e6465706f7369745f6368616e676563496e74a166537472756374a26b636f6e7374727563746f7200666669656c647382a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c756582676f75745f706b68654279746573a166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c756582696f75745f7374616b65654279746573a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f56a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c7565827373746162696c697479706f6f6c736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7201666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647386a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d65654279746573a166537472756374a26b636f6e7374727563746f7200666669656c647384a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c75658266736e61705f7063496e74a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c75658266736e61705f6463496e74a1694576616c506172616da16b45787065637456616c7565826a736e61705f65706f636863496e74a1694576616c506172616da16b45787065637456616c7565826a736e61705f7363616c6563496e74a1694576616c506172616da16b45787065637456616c756582686465706f73697473644c697374a166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7201666669656c647382a1694576616c506172616da16b45787065637456616c7565826e6465706f7369745f6368616e676563496e74a166537472756374a26b636f6e7374727563746f7200666669656c647382a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c756582676f75745f706b68654279746573a166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c756582696f75745f7374616b65654279746573a1694576616c506172616da16b45787065637456616c7565826a637265617465645f617463496e7466616d6f756e74a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482676163636f756e74a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826c6163636f756e745f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826475736572674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f56a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573686f7074696f6e616cf46876616c6964697479f6656d696e747380656275726e7380656164686f63806a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1664e756d6265721a004c4b4063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "adjust_staking": {
+      "description": "Add INDY to an existing staking position, co-updating the staking manager's total\nstake and paying out the position's pending ADA reward. Deposit only: use\nwithdraw_staking to remove INDY. Positions with vote-locks are unsupported.",
+      "params": {
+        "properties": {
+          "adjust_amount": {
+            "description": "INDY amount to add to the position; must be positive.",
+            "type": "integer"
+          },
+          "indy_asset_name": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "INDY token asset name held by the staking position."
+          },
+          "manager_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Current Staking Manager UTxO co-spent to update totalStake."
+          },
+          "old_total_stake": {
+            "description": "Current StakingManagerContent.totalStake value, read off-chain.",
+            "type": "integer"
+          },
+          "owner_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Owner payment public key hash (28 bytes)."
+          },
+          "position_locked": {
+            "description": "Position's lockedAmount list; must be empty (tx3 cannot encode populated vote-locks).",
+            "items": {
+              "items": false,
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/components/schemas/LockedEntry"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "position_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Existing Staking Position UTxO to adjust."
+          },
+          "reward_lovelace": {
+            "description": "Pending ADA reward in lovelace, paid from the manager to the user: floor of\n(manager snapshotAda − position snapshotAda) × staked INDY / 10^12.",
+            "type": "integer"
+          },
+          "snapshot_ada": {
+            "description": "Manager's current snapshotAda value, recorded on both updated datums.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner_pkh",
+          "indy_asset_name",
+          "adjust_amount",
+          "manager_utxo",
+          "position_utxo",
+          "old_total_stake",
+          "snapshot_ada",
+          "reward_lovelace",
+          "position_locked"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657381a1694576616c506172616da16b45787065637456616c7565826b7374616b696e675f726566675574786f52656666696e7075747383a3646e616d65676d616e61676572657574786f73a1694576616c506172616da16b457870656374496e70757482676d616e61676572a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826c6d616e616765725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7201666669656c647380a3646e616d6568706f736974696f6e657574786f73a1694576616c506172616da16b457870656374496e7075748268706f736974696f6ea56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826d706f736974696f6e5f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7203666669656c647381a1694576616c506172616da16b45787065637456616c7565826d61646a7573745f616d6f756e7463496e74a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565826e696e64795f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826f696e64795f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826d61646a7573745f616d6f756e7463496e74a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657202a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826f7265776172645f6c6f76656c61636563496e7463726566644e6f6e65646d616e79f56a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747383a46761646472657373a1694576616c506172616da16b45787065637456616c7565826d7374616b696e67736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647382a16b4576616c4275696c74496ea16341646482a1694576616c506172616da16b45787065637456616c7565826f6f6c645f746f74616c5f7374616b6563496e74a1694576616c506172616da16b45787065637456616c7565826d61646a7573745f616d6f756e7463496e74a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c7565826c736e617073686f745f61646163496e7466616d6f756e74a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482676d616e61676572a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826c6d616e616765725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826f7265776172645f6c6f76656c61636563496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826d7374616b696e67736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7201666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647383a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573a1694576616c506172616da16b45787065637456616c7565826f706f736974696f6e5f6c6f636b6564644c697374a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c7565826c736e617073686f745f61646163496e7466616d6f756e74a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e7075748268706f736974696f6ea56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826d706f736974696f6e5f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565826e696e64795f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826f696e64795f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826d61646a7573745f616d6f756e7463496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826475736572674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565826e696e64795f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826f696e64795f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826d61646a7573745f616d6f756e7463496e74a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657202a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826f7265776172645f6c6f76656c61636563496e7463726566644e6f6e65646d616e79f56a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565826e696e64795f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826f696e64795f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826d61646a7573745f616d6f756e7463496e74a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826f7265776172645f6c6f76656c61636563496e74686f7074696f6e616cf46876616c6964697479a26573696e6365a16c4576616c436f6d70696c65726e436f6d70757465546970536c6f7465756e74696ca16b4576616c4275696c74496ea16341646482a16c4576616c436f6d70696c65726e436f6d70757465546970536c6f74a1664e756d626572190258656d696e747380656275726e7380656164686f63806a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1664e756d6265721a004c4b4063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "borrow_cdp": {
+      "description": "Borrow more iAsset against an ADA-collateral CDP. Pays the debt-minting fee to the\ntreasury, settles accrued interest, and runs the Pyth price check; the caller supplies\nthe Pyth message.",
+      "params": {
+        "properties": {
+          "accumulator": {
+            "description": "Current interest accumulator value to snapshot on the CDP.",
+            "type": "integer"
+          },
+          "cdp_idx": {
+            "description": "Output index of the CDP input (used to build the treasury continuity OutRef).",
+            "type": "integer"
+          },
+          "cdp_txhash": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Transaction hash of the CDP input (used to build the treasury continuity OutRef)."
+          },
+          "cdp_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Existing CDP UTxO to borrow against."
+          },
+          "collateral_asset_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO with the collateral-asset state datum."
+          },
+          "collector_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Current Interest Collection UTxO to co-spend (accrued interest)."
+          },
+          "debt_adjustment": {
+            "description": "iAsset debt to mint (the borrow amount).",
+            "type": "integer"
+          },
+          "feed_price_a": {
+            "description": "Off-chain-derived price numerator asserted by the feed withdrawal.",
+            "type": "integer"
+          },
+          "feed_price_b": {
+            "description": "Off-chain-derived price denominator asserted by the feed withdrawal.",
+            "type": "integer"
+          },
+          "feed_val_ref": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO carrying the Pyth feed validator script of this iAsset/collateral pair."
+          },
+          "iasset_config_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO with the iAsset configuration datum."
+          },
+          "iasset_name": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "iAsset asset name held by this CDP."
+          },
+          "interest_fee": {
+            "description": "Accrued interest (iAsset) minted to the interest collector.",
+            "type": "integer"
+          },
+          "interest_oracle_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO with the interest oracle datum."
+          },
+          "new_collateral": {
+            "description": "New collateral (lovelace) to record on the CDP datum.",
+            "type": "integer"
+          },
+          "new_minted_total": {
+            "description": "New total minted iAsset amount to record on the CDP datum.",
+            "type": "integer"
+          },
+          "owner_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Owner payment public key hash (28 bytes)."
+          },
+          "pyth_message": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Pyth price update message (opaque blob) consumed by the Pyth state-update withdrawal."
+          },
+          "pyth_timestamp_ms": {
+            "description": "POSIX time (ms) of the Pyth price update; the validity window is [ts−20s, ts+280s].",
+            "type": "integer"
+          },
+          "timestamp_ms": {
+            "description": "POSIX time (ms) used by the validator's time check.",
+            "type": "integer"
+          },
+          "treasury_fee": {
+            "description": "iAsset debt-minting fee paid to the treasury.",
+            "type": "integer"
+          },
+          "treasury_idx": {
+            "description": "Output index of the treasury input (used to build its continuity OutRef).",
+            "type": "integer"
+          },
+          "treasury_txhash": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Transaction hash of the treasury input (used to build its continuity OutRef)."
+          },
+          "treasury_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Treasury UTxO to co-spend for the debt-minting fee."
+          }
+        },
+        "required": [
+          "owner_pkh",
+          "iasset_name",
+          "cdp_utxo",
+          "cdp_txhash",
+          "cdp_idx",
+          "collector_utxo",
+          "treasury_utxo",
+          "treasury_txhash",
+          "treasury_idx",
+          "debt_adjustment",
+          "treasury_fee",
+          "interest_fee",
+          "new_minted_total",
+          "new_collateral",
+          "timestamp_ms",
+          "accumulator",
+          "pyth_message",
+          "pyth_timestamp_ms",
+          "feed_price_a",
+          "feed_price_b",
+          "feed_val_ref",
+          "iasset_config_utxo",
+          "collateral_asset_utxo",
+          "interest_oracle_utxo"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657389a1694576616c506172616da16b45787065637456616c7565826d6364705f7370656e645f726566675574786f526566a1694576616c506172616da16b45787065637456616c75658277696e7465726573745f636f6c6c656374696f6e5f726566675574786f526566a1694576616c506172616da16b45787065637456616c7565826f6961737365745f6d696e745f726566675574786f526566a1694576616c506172616da16b45787065637456616c7565826c74726561737572795f726566675574786f526566a1694576616c506172616da16b45787065637456616c75658277707974685f73746174655f77697468647261775f726566675574786f526566a1694576616c506172616da16b45787065637456616c7565826c666565645f76616c5f726566675574786f526566a1694576616c506172616da16b45787065637456616c756582726961737365745f636f6e6669675f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c75658275636f6c6c61746572616c5f61737365745f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c75658274696e7465726573745f6f7261636c655f7574786f675574786f52656666696e7075747384a3646e616d6563636470657574786f73a1694576616c506172616da16b457870656374496e7075748263636470a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c756582686364705f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647384a1694576616c506172616da16b45787065637456616c7565826c74696d657374616d705f6d7363496e74a1694576616c506172616da16b45787065637456616c7565826f646562745f61646a7573746d656e7463496e74a1664e756d62657200a166537472756374a26b636f6e7374727563746f7202666669656c647380a3646e616d6569636f6c6c6563746f72657574786f73a1694576616c506172616da16b457870656374496e7075748269636f6c6c6563746f72a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826e636f6c6c6563746f725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380a3646e616d65687472656173757279657574786f73a1694576616c506172616da16b457870656374496e70757482687472656173757279a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826d74726561737572795f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7204666669656c647384a166537472756374a26b636f6e7374727563746f7200666669656c647382a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f6964654279746573a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d65654279746573a1694576616c506172616da16b45787065637456616c7565826c74726561737572795f66656563496e74a1664e756d62657200a166537472756374a26b636f6e7374727563746f7200666669656c647382a1694576616c506172616da16b45787065637456616c7565826a6364705f747868617368654279746573a1694576616c506172616da16b45787065637456616c756582676364705f69647863496e74a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f56a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747384a46761646472657373a1694576616c506172616da16b45787065637456616c7565826b6364707573657261646472674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647385a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d65654279746573a166537472756374a26b636f6e7374727563746f7200666669656c647382a166537472696e6760a166537472696e6760a1694576616c506172616da16b45787065637456616c756582706e65775f6d696e7465645f746f74616c63496e74a166537472756374a26b636f6e7374727563746f7200666669656c647382a1694576616c506172616da16b45787065637456616c7565826c74696d657374616d705f6d7363496e74a1694576616c506172616da16b45787065637456616c7565826b616363756d756c61746f7263496e7466616d6f756e74a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6e65775f636f6c6c61746572616c63496e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582716364705f6e66745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826c6364705f6e66745f6e616d6565427974657366616d6f756e74a1664e756d62657201686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c75658277696e746572657374636f6c6c6563746f72736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c64738066616d6f756e74a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e7075748269636f6c6c6563746f72a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826e636f6c6c6563746f725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826c696e7465726573745f66656563496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826e7472656173757279736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c647382a166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647382a1694576616c506172616da16b45787065637456616c7565826f74726561737572795f747868617368654279746573a1694576616c506172616da16b45787065637456616c7565826c74726561737572795f69647863496e74a166537472756374a26b636f6e7374727563746f7200666669656c647382a1694576616c506172616da16b45787065637456616c7565826a6364705f747868617368654279746573a1694576616c506172616da16b45787065637456616c756582676364705f69647863496e7466616d6f756e74a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482687472656173757279a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826d74726561737572795f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826c74726561737572795f66656563496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826475736572674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f56a636f6c6c61746572616cf4a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e7075748263636470a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c756582686364705f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6e65775f636f6c6c61746572616c63496e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582716364705f6e66745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826c6364705f6e66745f6e616d6565427974657366616d6f756e74a1664e756d62657201a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a16b4576616c4275696c74496ea16353756282a1694576616c506172616da16b45787065637456616c7565826f646562745f61646a7573746d656e7463496e74a1694576616c506172616da16b45787065637456616c7565826c74726561737572795f66656563496e74686f7074696f6e616cf46876616c6964697479a26573696e6365a16c4576616c436f6d70696c6572a171436f6d7075746554696d65546f536c6f74a16b4576616c4275696c74496ea16353756282a1694576616c506172616da16b45787065637456616c75658271707974685f74696d657374616d705f6d7363496e74a1664e756d626572194e2065756e74696ca16c4576616c436f6d70696c6572a171436f6d7075746554696d65546f536c6f74a16b4576616c4275696c74496ea16341646482a1694576616c506172616da16b45787065637456616c75658271707974685f74696d657374616d705f6d7363496e74a1664e756d6265721a000445c0656d696e747381a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616da16b45787065637456616c7565826f646562745f61646a7573746d656e7463496e74a1694576616c506172616da16b45787065637456616c7565826c696e7465726573745f66656563496e746872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656275726e7380656164686f6382a2646e616d656a7769746864726177616c6464617461a366616d6f756e74a1664e756d626572006872656465656d6572a1644c69737481a1694576616c506172616da16b45787065637456616c7565826c707974685f6d6573736167656542797465736a63726564656e7469616ca1694576616c506172616da16b45787065637456616c7565827170797468737461746577697468647261776741646472657373a2646e616d656a7769746864726177616c6464617461a366616d6f756e74a1664e756d626572006a63726564656e7469616ca1694576616c506172616da16b45787065637456616c7565826d6665656476616c696461746f7267416464726573736872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647382a166537472756374a26b636f6e7374727563746f7200666669656c647382a1694576616c506172616da16b45787065637456616c7565826c666565645f70726963655f6163496e74a1694576616c506172616da16b45787065637456616c7565826c666565645f70726963655f6263496e74a166537472756374a26b636f6e7374727563746f7200666669656c6473806a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1664e756d6265721a004c4b4063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "close_cdp": {
+      "description": "Close a CDP: burn all outstanding iAsset debt and the CDP NFT, settle accrued interest,\nand recover all ADA collateral.",
+      "params": {
+        "properties": {
+          "burn_amount": {
+            "description": "Outstanding iAsset debt to burn to fully close the CDP.",
+            "type": "integer"
+          },
+          "cdp_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "CDP UTxO to close."
+          },
+          "collateral_asset_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO with the collateral-asset state datum."
+          },
+          "collector_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Current Interest Collection UTxO to co-spend (accrued interest)."
+          },
+          "iasset_name": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "iAsset asset name held by this CDP."
+          },
+          "interest_fee": {
+            "description": "Accrued interest (iAsset) minted to the interest collector.",
+            "type": "integer"
+          },
+          "interest_oracle_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO with the interest oracle datum."
+          },
+          "owner_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Owner payment public key hash (28 bytes)."
+          },
+          "timestamp_ms": {
+            "description": "POSIX time (ms) used by the validator's time check.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner_pkh",
+          "iasset_name",
+          "cdp_utxo",
+          "collector_utxo",
+          "burn_amount",
+          "interest_fee",
+          "timestamp_ms",
+          "collateral_asset_utxo",
+          "interest_oracle_utxo"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657386a1694576616c506172616da16b45787065637456616c7565826d6364705f7370656e645f726566675574786f526566a1694576616c506172616da16b45787065637456616c756582706364705f6e66745f6d696e745f726566675574786f526566a1694576616c506172616da16b45787065637456616c7565826f6961737365745f6d696e745f726566675574786f526566a1694576616c506172616da16b45787065637456616c75658277696e7465726573745f636f6c6c656374696f6e5f726566675574786f526566a1694576616c506172616da16b45787065637456616c75658275636f6c6c61746572616c5f61737365745f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c75658274696e7465726573745f6f7261636c655f7574786f675574786f52656666696e7075747383a3646e616d6563636470657574786f73a1694576616c506172616da16b457870656374496e7075748263636470a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c756582686364705f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7201666669656c647381a1694576616c506172616da16b45787065637456616c7565826c74696d657374616d705f6d7363496e74a3646e616d6569636f6c6c6563746f72657574786f73a1694576616c506172616da16b457870656374496e7075748269636f6c6c6563746f72a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826e636f6c6c6563746f725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616da16b45787065637456616c7565826b6275726e5f616d6f756e7463496e74a1694576616c506172616da16b45787065637456616c7565826c696e7465726573745f66656563496e7463726566644e6f6e65646d616e79f56a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c75658277696e746572657374636f6c6c6563746f72736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c64738066616d6f756e74a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e7075748269636f6c6c6563746f72a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826e636f6c6c6563746f725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826c696e7465726573745f66656563496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826475736572674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616da16b45787065637456616c7565826b6275726e5f616d6f756e7463496e74a1694576616c506172616da16b45787065637456616c7565826c696e7465726573745f66656563496e7463726566644e6f6e65646d616e79f56a636f6c6c61746572616cf4a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e7075748263636470a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c756582686364705f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582716364705f6e66745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826c6364705f6e66745f6e616d6565427974657366616d6f756e74a1664e756d62657201a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a16b4576616c4275696c74496ea16341646482a1694576616c506172616da16b45787065637456616c7565826b6275726e5f616d6f756e7463496e74a1694576616c506172616da16b45787065637456616c7565826c696e7465726573745f66656563496e74686f7074696f6e616cf46876616c6964697479a26573696e6365a16c4576616c436f6d70696c65726e436f6d70757465546970536c6f7465756e74696ca16b4576616c4275696c74496ea16341646482a16c4576616c436f6d70696c65726e436f6d70757465546970536c6f74a1664e756d626572190258656d696e747380656275726e7382a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582716364705f6e66745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826c6364705f6e66745f6e616d6565427974657366616d6f756e74a1664e756d626572016872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826b6275726e5f616d6f756e7463496e746872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656164686f63806a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1664e756d6265721a004c4b4063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "close_sp_account": {
+      "description": "[BLOCKED — tx3 u64 integer ceiling: cannot encode the >u64 snapshot decimals it must\npreserve] Submit a Stability Pool account close request for a batcher to return the\ndeposit and rewards to the given address.",
+      "params": {
+        "properties": {
+          "account_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Existing Account UTxO to attach the close request to."
+          },
+          "close_lovelace": {
+            "description": "Lovelace amount recorded in the close request (returned by the batcher).",
+            "type": "integer"
+          },
+          "created_at": {
+            "description": "Account creation POSIX time to preserve on the updated account datum.",
+            "type": "integer"
+          },
+          "deposits": {
+            "description": "Per-asset accrued deposits map to preserve on the updated account datum.",
+            "items": {
+              "items": false,
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/components/schemas/AssetClass"
+                },
+                {
+                  "$ref": "#/components/schemas/SPDecimal"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "iasset_name": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "iAsset asset name held by this SP account."
+          },
+          "out_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Payment key hash of the address the batcher returns funds to."
+          },
+          "out_stake": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Stake key hash of the address the batcher returns funds to."
+          },
+          "owner_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Owner payment public key hash (28 bytes)."
+          },
+          "snap_d": {
+            "description": "Account snapshot D value to preserve on the updated account datum.",
+            "type": "integer"
+          },
+          "snap_epoch": {
+            "description": "Account snapshot epoch to preserve on the updated account datum.",
+            "type": "integer"
+          },
+          "snap_p": {
+            "description": "Account snapshot P value to preserve on the updated account datum.",
+            "type": "integer"
+          },
+          "snap_scale": {
+            "description": "Account snapshot scale to preserve on the updated account datum.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner_pkh",
+          "iasset_name",
+          "out_pkh",
+          "out_stake",
+          "close_lovelace",
+          "account_utxo",
+          "snap_p",
+          "snap_d",
+          "snap_epoch",
+          "snap_scale",
+          "deposits",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657381a1694576616c506172616da16b45787065637456616c7565827273746162696c6974795f706f6f6c5f726566675574786f52656666696e7075747382a3646e616d65676163636f756e74657574786f73a1694576616c506172616da16b457870656374496e70757482676163636f756e74a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826c6163636f756e745f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7202666669656c647382a166537472756374a26b636f6e7374727563746f7200666669656c647382a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c756582676f75745f706b68654279746573a166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c756582696f75745f7374616b65654279746573a1694576616c506172616da16b45787065637456616c7565826e636c6f73655f6c6f76656c61636563496e74a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f56a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c7565827373746162696c697479706f6f6c736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7201666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647386a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d65654279746573a166537472756374a26b636f6e7374727563746f7200666669656c647384a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c75658266736e61705f7063496e74a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c75658266736e61705f6463496e74a1694576616c506172616da16b45787065637456616c7565826a736e61705f65706f636863496e74a1694576616c506172616da16b45787065637456616c7565826a736e61705f7363616c6563496e74a1694576616c506172616da16b45787065637456616c756582686465706f73697473644c697374a166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7202666669656c647382a166537472756374a26b636f6e7374727563746f7200666669656c647382a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c756582676f75745f706b68654279746573a166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c756582696f75745f7374616b65654279746573a1694576616c506172616da16b45787065637456616c7565826e636c6f73655f6c6f76656c61636563496e74a1694576616c506172616da16b45787065637456616c7565826a637265617465645f617463496e7466616d6f756e74a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482676163636f756e74a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826c6163636f756e745f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826475736572674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f56a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573686f7074696f6e616cf46876616c6964697479f6656d696e747380656275726e7380656164686f63806a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1664e756d6265721a004c4b4063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "create_sp_account": {
+      "description": "[BLOCKED — tx3 u64 integer ceiling: cannot encode the >u64 snapshot decimals] Open a\nStability Pool account: lock iAsset tokens plus the account-create fee with a pending\nCreate request for a batcher to process (minting the SP_ACCOUNT token) later.",
+      "params": {
+        "properties": {
+          "account_lovelace": {
+            "description": "ADA (lovelace) to lock in the account: the account-create fee plus a min-UTxO buffer.",
+            "type": "integer"
+          },
+          "deposit_amount": {
+            "description": "iAsset amount to deposit into the Stability Pool.",
+            "type": "integer"
+          },
+          "iasset_name": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "iAsset asset name being deposited into the pool."
+          },
+          "owner_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Owner payment public key hash (28 bytes)."
+          },
+          "snap_d": {
+            "description": "Initial snapshot D value for the new account datum.",
+            "type": "integer"
+          },
+          "snap_epoch": {
+            "description": "Initial snapshot epoch for the new account datum.",
+            "type": "integer"
+          },
+          "snap_p": {
+            "description": "Initial snapshot P value for the new account datum.",
+            "type": "integer"
+          },
+          "snap_scale": {
+            "description": "Initial snapshot scale for the new account datum.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner_pkh",
+          "iasset_name",
+          "deposit_amount",
+          "account_lovelace",
+          "snap_p",
+          "snap_d",
+          "snap_epoch",
+          "snap_scale"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e6365738066696e7075747381a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c756582706163636f756e745f6c6f76656c61636563496e74a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6465706f7369745f616d6f756e7463496e7463726566644e6f6e65646d616e79f56a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c7565827373746162696c697479706f6f6c736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7201666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647386a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d65654279746573a166537472756374a26b636f6e7374727563746f7200666669656c647384a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c75658266736e61705f7063496e74a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c75658266736e61705f6463496e74a1694576616c506172616da16b45787065637456616c7565826a736e61705f65706f636863496e74a1694576616c506172616da16b45787065637456616c7565826a736e61705f7363616c6563496e74a1644c69737480a166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647380a1664e756d6265720066616d6f756e74a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c756582706163636f756e745f6c6f76656c61636563496e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6465706f7369745f616d6f756e7463496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826475736572674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c756582706163636f756e745f6c6f76656c61636563496e74a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6465706f7369745f616d6f756e7463496e7463726566644e6f6e65646d616e79f56a636f6c6c61746572616cf4a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c756582706163636f756e745f6c6f76656c61636563496e74a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6465706f7369745f616d6f756e7463496e74686f7074696f6e616cf46876616c6964697479f6656d696e747380656275726e7380656164686f63806a636f6c6c61746572616c80677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "create_staking": {
+      "description": "Open a new INDY staking position and mint its authenticating STAKING_POSITION NFT,\nincreasing the manager's total stake.",
+      "params": {
+        "properties": {
+          "current_snapshot_ada": {
+            "description": "Current managerSnapshot.snapshotAda value used to seed the position snapshot.",
+            "type": "integer"
+          },
+          "indy_amount": {
+            "description": "INDY token amount to stake into the new position.",
+            "type": "integer"
+          },
+          "manager_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Current Staking Manager UTxO whose totalStake will be updated."
+          },
+          "old_total_stake": {
+            "description": "Current StakingManagerContent.totalStake value, read off-chain.",
+            "type": "integer"
+          },
+          "owner_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Owner payment public key hash (28 bytes)."
+          }
+        },
+        "required": [
+          "owner_pkh",
+          "indy_amount",
+          "manager_utxo",
+          "old_total_stake",
+          "current_snapshot_ada"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657382a1694576616c506172616da16b45787065637456616c7565826b7374616b696e675f726566675574786f526566a1694576616c506172616da16b45787065637456616c75658278197374616b696e675f706f736974696f6e5f6d696e745f726566675574786f52656666696e7075747382a3646e616d65676d616e61676572657574786f73a1694576616c506172616da16b457870656374496e70757482676d616e61676572a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826c6d616e616765725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565826e696e64795f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658269696e64795f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826b696e64795f616d6f756e7463496e74a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657201a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720263726566644e6f6e65646d616e79f56a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747383a46761646472657373a1694576616c506172616da16b45787065637456616c7565826d7374616b696e67736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647382a16b4576616c4275696c74496ea16341646482a1694576616c506172616da16b45787065637456616c7565826f6f6c645f746f74616c5f7374616b6563496e74a1694576616c506172616da16b45787065637456616c7565826b696e64795f616d6f756e7463496e74a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c7565827463757272656e745f736e617073686f745f61646163496e7466616d6f756e74a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482676d616e61676572a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826c6d616e616765725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826d7374616b696e67736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7201666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647383a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573a1644c69737480a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c7565827463757272656e745f736e617073686f745f61646163496e7466616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16341646482a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657201a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565826e696e64795f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658269696e64795f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826b696e64795f616d6f756e7463496e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582781a7374616b696e675f706f736974696f6e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582757374616b696e675f706f736974696f6e5f6e616d6565427974657366616d6f756e74a1664e756d62657201686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826475736572674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565826e696e64795f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658269696e64795f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826b696e64795f616d6f756e7463496e74a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657201a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d6265720263726566644e6f6e65646d616e79f56a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565826e696e64795f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c75658269696e64795f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826b696e64795f616d6f756e7463496e74a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657201686f7074696f6e616cf46876616c6964697479f6656d696e747381a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582781a7374616b696e675f706f736974696f6e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582757374616b696e675f706f736974696f6e5f6e616d6565427974657366616d6f756e74a1664e756d626572016872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656275726e7380656164686f63806a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1664e756d6265721a004c4b4063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "unstake": {
+      "description": "Close a staking position entirely, burning its NFT and withdrawing all staked INDY\nplus accumulated ADA rewards.",
+      "params": {
+        "properties": {
+          "manager_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Current Staking Manager UTxO co-spent to update totalStake."
+          },
+          "old_total_stake": {
+            "description": "Current StakingManagerContent.totalStake value, read off-chain.",
+            "type": "integer"
+          },
+          "owner_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Owner payment public key hash (28 bytes)."
+          },
+          "position_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Staking Position UTxO to consume and close."
+          },
+          "reward_lovelace": {
+            "description": "Pending ADA reward in lovelace, paid from the manager to the user: floor of\n(manager snapshotAda − position snapshotAda) × unstake_amount / 10^12.",
+            "type": "integer"
+          },
+          "snapshot_ada": {
+            "description": "Current snapshotAda value to record on the updated manager datum.",
+            "type": "integer"
+          },
+          "unstake_amount": {
+            "description": "Position's current staked INDY, used to decrease the manager's totalStake.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner_pkh",
+          "manager_utxo",
+          "position_utxo",
+          "old_total_stake",
+          "snapshot_ada",
+          "unstake_amount",
+          "reward_lovelace"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657382a1694576616c506172616da16b45787065637456616c7565826b7374616b696e675f726566675574786f526566a1694576616c506172616da16b45787065637456616c75658278197374616b696e675f706f736974696f6e5f6d696e745f726566675574786f52656666696e7075747383a3646e616d65676d616e61676572657574786f73a1694576616c506172616da16b457870656374496e70757482676d616e61676572a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826c6d616e616765725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7201666669656c647380a3646e616d6568706f736974696f6e657574786f73a1694576616c506172616da16b457870656374496e7075748268706f736974696f6ea56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826d706f736974696f6e5f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7204666669656c647380a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f56a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747382a46761646472657373a1694576616c506172616da16b45787065637456616c7565826d7374616b696e67736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647382a16b4576616c4275696c74496ea16353756282a1694576616c506172616da16b45787065637456616c7565826f6f6c645f746f74616c5f7374616b6563496e74a1694576616c506172616da16b45787065637456616c7565826e756e7374616b655f616d6f756e7463496e74a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c7565826c736e617073686f745f61646163496e7466616d6f756e74a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482676d616e61676572a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826c6d616e616765725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826f7265776172645f6c6f76656c61636563496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826475736572674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f56a636f6c6c61746572616cf4a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e7075748268706f736974696f6ea56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826d706f736974696f6e5f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582781a7374616b696e675f706f736974696f6e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582757374616b696e675f706f736974696f6e5f6e616d6565427974657366616d6f756e74a1664e756d62657201a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826f7265776172645f6c6f76656c61636563496e74686f7074696f6e616cf46876616c6964697479a26573696e6365a16c4576616c436f6d70696c65726e436f6d70757465546970536c6f7465756e74696ca16b4576616c4275696c74496ea16341646482a16c4576616c436f6d70696c65726e436f6d70757465546970536c6f74a1664e756d626572190258656d696e747380656275726e7381a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582781a7374616b696e675f706f736974696f6e5f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c756582757374616b696e675f706f736974696f6e5f6e616d6565427974657366616d6f756e74a1664e756d626572016872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656164686f63806a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1664e756d6265721a004c4b4063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "withdraw_cdp": {
+      "description": "Withdraw collateral from an ADA-collateral CDP. Runs the Pyth price check via two\nwithdrawal-validator executions and settles accrued interest; the caller supplies the\nPyth price message.",
+      "params": {
+        "properties": {
+          "accumulator": {
+            "description": "Current interest accumulator value to snapshot on the CDP.",
+            "type": "integer"
+          },
+          "cdp_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Existing CDP UTxO to withdraw collateral from."
+          },
+          "collateral_asset_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO with the collateral-asset state datum."
+          },
+          "collateral_change": {
+            "description": "Signed collateral change in lovelace (negative withdraws to the user).",
+            "type": "integer"
+          },
+          "collector_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Current Interest Collection UTxO to co-spend (accrued interest)."
+          },
+          "feed_price_a": {
+            "description": "Off-chain-derived price numerator asserted by the feed withdrawal.",
+            "type": "integer"
+          },
+          "feed_price_b": {
+            "description": "Off-chain-derived price denominator asserted by the feed withdrawal.",
+            "type": "integer"
+          },
+          "feed_val_ref": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO carrying the Pyth feed validator script of this iAsset/collateral pair."
+          },
+          "iasset_config_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO with the iAsset configuration datum."
+          },
+          "iasset_name": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "iAsset asset name held by this CDP."
+          },
+          "interest_fee": {
+            "description": "Accrued interest (iAsset) minted to the interest collector.",
+            "type": "integer"
+          },
+          "interest_oracle_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Reference UTxO with the interest oracle datum."
+          },
+          "new_collateral": {
+            "description": "New collateral (lovelace) to record on the CDP datum (old − withdrawn).",
+            "type": "integer"
+          },
+          "new_minted_total": {
+            "description": "New total minted iAsset amount to record on the CDP datum.",
+            "type": "integer"
+          },
+          "owner_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Owner payment public key hash (28 bytes)."
+          },
+          "pyth_message": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Pyth price update message (opaque blob) consumed by the Pyth state-update withdrawal."
+          },
+          "pyth_timestamp_ms": {
+            "description": "POSIX time (ms) of the Pyth price update; the validity window is [ts−20s, ts+280s].",
+            "type": "integer"
+          },
+          "timestamp_ms": {
+            "description": "POSIX time (ms) used by the validator's time check.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner_pkh",
+          "iasset_name",
+          "cdp_utxo",
+          "collector_utxo",
+          "collateral_change",
+          "interest_fee",
+          "new_minted_total",
+          "new_collateral",
+          "timestamp_ms",
+          "accumulator",
+          "pyth_message",
+          "pyth_timestamp_ms",
+          "feed_price_a",
+          "feed_price_b",
+          "feed_val_ref",
+          "iasset_config_utxo",
+          "collateral_asset_utxo",
+          "interest_oracle_utxo"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657388a1694576616c506172616da16b45787065637456616c7565826d6364705f7370656e645f726566675574786f526566a1694576616c506172616da16b45787065637456616c75658277696e7465726573745f636f6c6c656374696f6e5f726566675574786f526566a1694576616c506172616da16b45787065637456616c7565826f6961737365745f6d696e745f726566675574786f526566a1694576616c506172616da16b45787065637456616c75658277707974685f73746174655f77697468647261775f726566675574786f526566a1694576616c506172616da16b45787065637456616c7565826c666565645f76616c5f726566675574786f526566a1694576616c506172616da16b45787065637456616c756582726961737365745f636f6e6669675f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c75658275636f6c6c61746572616c5f61737365745f7574786f675574786f526566a1694576616c506172616da16b45787065637456616c75658274696e7465726573745f6f7261636c655f7574786f675574786f52656666696e7075747383a3646e616d6563636470657574786f73a1694576616c506172616da16b457870656374496e7075748263636470a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c756582686364705f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647384a1694576616c506172616da16b45787065637456616c7565826c74696d657374616d705f6d7363496e74a1664e756d62657200a1694576616c506172616da16b45787065637456616c75658271636f6c6c61746572616c5f6368616e676563496e74a166537472756374a26b636f6e7374727563746f7202666669656c647380a3646e616d6569636f6c6c6563746f72657574786f73a1694576616c506172616da16b457870656374496e7075748269636f6c6c6563746f72a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826e636f6c6c6563746f725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f56a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747383a46761646472657373a1694576616c506172616da16b45787065637456616c7565826b6364707573657261646472674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647385a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d65654279746573a166537472756374a26b636f6e7374727563746f7200666669656c647382a166537472696e6760a166537472696e6760a1694576616c506172616da16b45787065637456616c756582706e65775f6d696e7465645f746f74616c63496e74a166537472756374a26b636f6e7374727563746f7200666669656c647382a1694576616c506172616da16b45787065637456616c7565826c74696d657374616d705f6d7363496e74a1694576616c506172616da16b45787065637456616c7565826b616363756d756c61746f7263496e7466616d6f756e74a16b4576616c4275696c74496ea16341646482a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6e65775f636f6c6c61746572616c63496e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582716364705f6e66745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826c6364705f6e66745f6e616d6565427974657366616d6f756e74a1664e756d62657201686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c75658277696e746572657374636f6c6c6563746f72736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c64738066616d6f756e74a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e7075748269636f6c6c6563746f72a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826e636f6c6c6563746f725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826c696e7465726573745f66656563496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826475736572674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16341646482a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a1694576616c506172616d6a4578706563744665657363726566644e6f6e65646d616e79f56a636f6c6c61746572616cf4a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e7075748263636470a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c756582686364705f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826e6e65775f636f6c6c61746572616c63496e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582716364705f6e66745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826c6364705f6e66745f6e616d6565427974657366616d6f756e74a1664e756d62657201a1694576616c506172616d6a45787065637446656573686f7074696f6e616cf46876616c6964697479a26573696e6365a16c4576616c436f6d70696c6572a171436f6d7075746554696d65546f536c6f74a16b4576616c4275696c74496ea16353756282a1694576616c506172616da16b45787065637456616c75658271707974685f74696d657374616d705f6d7363496e74a1664e756d626572194e2065756e74696ca16c4576616c436f6d70696c6572a171436f6d7075746554696d65546f536c6f74a16b4576616c4275696c74496ea16341646482a1694576616c506172616da16b45787065637456616c75658271707974685f74696d657374616d705f6d7363496e74a1664e756d6265721a000445c0656d696e747381a266616d6f756e74a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c756582706961737365745f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826b6961737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826c696e7465726573745f66656563496e746872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647380656275726e7380656164686f6382a2646e616d656a7769746864726177616c6464617461a36872656465656d6572a1644c69737481a1694576616c506172616da16b45787065637456616c7565826c707974685f6d6573736167656542797465736a63726564656e7469616ca1694576616c506172616da16b45787065637456616c756582717079746873746174657769746864726177674164647265737366616d6f756e74a1664e756d62657200a2646e616d656a7769746864726177616c6464617461a36a63726564656e7469616ca1694576616c506172616da16b45787065637456616c7565826d6665656476616c696461746f7267416464726573736872656465656d6572a166537472756374a26b636f6e7374727563746f7200666669656c647382a166537472756374a26b636f6e7374727563746f7200666669656c647382a1694576616c506172616da16b45787065637456616c7565826c666565645f70726963655f6163496e74a1694576616c506172616da16b45787065637456616c7565826c666565645f70726963655f6263496e74a166537472756374a26b636f6e7374727563746f7200666669656c64738066616d6f756e74a1664e756d626572006a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1664e756d6265721a004c4b4063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    },
+    "withdraw_staking": {
+      "description": "Withdraw part of the INDY from an existing staking position, co-updating the staking\nmanager's total stake and paying out the position's pending ADA reward. Positions with\nvote-locks are unsupported.",
+      "params": {
+        "properties": {
+          "indy_asset_name": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "INDY token asset name held by the staking position."
+          },
+          "manager_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Current Staking Manager UTxO co-spent to update totalStake."
+          },
+          "old_total_stake": {
+            "description": "Current StakingManagerContent.totalStake value, read off-chain.",
+            "type": "integer"
+          },
+          "owner_pkh": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/Bytes",
+            "description": "Owner payment public key hash (28 bytes)."
+          },
+          "position_locked": {
+            "description": "Position's lockedAmount list; must be empty (tx3 cannot encode populated vote-locks).",
+            "items": {
+              "items": false,
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/components/schemas/LockedEntry"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "position_utxo": {
+            "$ref": "https://tx3.land/specs/v1beta0/tii#/$defs/UtxoRef",
+            "description": "Existing Staking Position UTxO to withdraw from."
+          },
+          "reward_lovelace": {
+            "description": "Pending ADA reward in lovelace, paid from the manager to the user: floor of\n(manager snapshotAda − position snapshotAda) × staked INDY / 10^12.",
+            "type": "integer"
+          },
+          "snapshot_ada": {
+            "description": "Manager's current snapshotAda value, recorded on both updated datums.",
+            "type": "integer"
+          },
+          "withdraw_amount": {
+            "description": "INDY amount to withdraw; positive and less than the position's staked INDY.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner_pkh",
+          "indy_asset_name",
+          "withdraw_amount",
+          "manager_utxo",
+          "position_utxo",
+          "old_total_stake",
+          "snapshot_ada",
+          "reward_lovelace",
+          "position_locked"
+        ],
+        "type": "object"
+      },
+      "tir": {
+        "content": "ab6466656573a1694576616c506172616d6a457870656374466565736a7265666572656e63657381a1694576616c506172616da16b45787065637456616c7565826b7374616b696e675f726566675574786f52656666696e7075747383a3646e616d65676d616e61676572657574786f73a1694576616c506172616da16b457870656374496e70757482676d616e61676572a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826c6d616e616765725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7201666669656c647380a3646e616d6568706f736974696f6e657574786f73a1694576616c506172616da16b457870656374496e7075748268706f736974696f6ea56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826d706f736974696f6e5f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf46872656465656d6572a166537472756374a26b636f6e7374727563746f7203666669656c647381a16b4576616c4275696c74496ea16353756282a1664e756d62657200a1694576616c506172616da16b45787065637456616c7565826f77697468647261775f616d6f756e7463496e74a3646e616d65677061796d656e74657574786f73a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657202a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826f7265776172645f6c6f76656c61636563496e7463726566644e6f6e65646d616e79f56a636f6c6c61746572616cf46872656465656d6572644e6f6e65676f75747075747383a46761646472657373a1694576616c506172616da16b45787065637456616c7565826d7374616b696e67736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7200666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647382a16b4576616c4275696c74496ea16353756282a1694576616c506172616da16b45787065637456616c7565826f6f6c645f746f74616c5f7374616b6563496e74a1694576616c506172616da16b45787065637456616c7565826f77697468647261775f616d6f756e7463496e74a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c7565826c736e617073686f745f61646163496e7466616d6f756e74a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482676d616e61676572a56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826c6d616e616765725f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826f7265776172645f6c6f76656c61636563496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826d7374616b696e67736372697074674164647265737365646174756da166537472756374a26b636f6e7374727563746f7201666669656c647381a166537472756374a26b636f6e7374727563746f7200666669656c647383a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573a1694576616c506172616da16b45787065637456616c7565826f706f736974696f6e5f6c6f636b6564644c697374a166537472756374a26b636f6e7374727563746f7200666669656c647381a1694576616c506172616da16b45787065637456616c7565826c736e617073686f745f61646163496e7466616d6f756e74a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e7075748268706f736974696f6ea56761646472657373644e6f6e656a6d696e5f616d6f756e74644e6f6e6563726566a1694576616c506172616da16b45787065637456616c7565826d706f736974696f6e5f7574786f675574786f526566646d616e79f46a636f6c6c61746572616cf4a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565826e696e64795f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826f696e64795f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826f77697468647261775f616d6f756e7463496e74686f7074696f6e616cf4a46761646472657373a1694576616c506172616da16b45787065637456616c7565826475736572674164647265737365646174756d644e6f6e6566616d6f756e74a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16341646482a16b4576616c4275696c74496ea16353756282a16a4576616c436f65726365a16a496e746f417373657473a1694576616c506172616da16b457870656374496e70757482677061796d656e74a56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16b4576616c4275696c74496ea16353756282a16b4576616c4275696c74496ea16341646482a1694576616c506172616d6a45787065637446656573a16c4576616c436f6d70696c6572a16e436f6d707574654d696e5574786fa1664e756d62657202a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826f7265776172645f6c6f76656c61636563496e7463726566644e6f6e65646d616e79f56a636f6c6c61746572616cf4a1694576616c506172616d6a45787065637446656573a16641737365747381a366706f6c696379a1694576616c506172616da16b45787065637456616c7565826e696e64795f706f6c6963795f69646542797465736a61737365745f6e616d65a1694576616c506172616da16b45787065637456616c7565826f696e64795f61737365745f6e616d6565427974657366616d6f756e74a1694576616c506172616da16b45787065637456616c7565826f77697468647261775f616d6f756e7463496e74a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1694576616c506172616da16b45787065637456616c7565826f7265776172645f6c6f76656c61636563496e74686f7074696f6e616cf46876616c6964697479a26573696e6365a16c4576616c436f6d70696c65726e436f6d70757465546970536c6f7465756e74696ca16b4576616c4275696c74496ea16341646482a16c4576616c436f6d70696c65726e436f6d70757465546970536c6f74a1664e756d626572190258656d696e747380656275726e7380656164686f63806a636f6c6c61746572616c81a1657574786f73a1694576616c506172616da16b457870656374496e707574826a636f6c6c61746572616ca56761646472657373a1694576616c506172616da16b45787065637456616c756582647573657267416464726573736a6d696e5f616d6f756e74a16641737365747381a366706f6c696379644e6f6e656a61737365745f6e616d65644e6f6e6566616d6f756e74a1664e756d6265721a004c4b4063726566644e6f6e65646d616e79f46a636f6c6c61746572616cf5677369676e657273a1677369676e65727381a1694576616c506172616da16b45787065637456616c756582696f776e65725f706b68654279746573686d6574616461746180",
+        "encoding": "hex",
+        "version": "v1beta0"
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "supplier": "addr_test1qq4wzrda3rpszr9s8gelyufs368ke45xk7c6nfk54rc66qxejl3lnzgadpq8arwkxmeg4wkncfpv09uhs8lqc8ugjl3qrmvklh",
+  "supplier_pkh": "2ae10dbd88c3010cb03a33f271308e8f6cd686b7b1a9a6d4a8f1ad00",
+  "supply_lovelace": 100000000,
+  "action_utxo": "b31366da4a620e8c7b4d8c2158038be0e0882aad6989ed7fb8ee55ab792df150#2",
+  "market_state_utxo": "b31366da4a620e8c7b4d8c2158038be0e0882aad6989ed7fb8ee55ab792df150#1",
+  "exchange_lovelace": 4552390693045,
+  "exchange_qada": 195841956927771
+}

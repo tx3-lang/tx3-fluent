@@ -1,0 +1,20 @@
+# open-tx3/liqwid-v2 0.1.1, pinned to the artifact published from
+# open-tx3/liqwid-protocols tag v0.1.1 (8d4e6f28dda3eee3d8b5f3b702d50d71cf8fe634):
+# https://tx3.land/protocol/open-tx3/liqwid-v2
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "liqwid_v2"
+
+[protocol]
+scope = "open-tx3"
+name = "liqwid-v2"
+version = "0.1.1"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/liqwid-v2:0.1.1"
+manifest_digest = "sha256:4755370d67d34aa571756ae1605f7db7fe4173ef1a0bd6a29ffdbb385f19fd0e"
+
+[artifact]
+tii_digest = "sha256:3c959f91250fe6389240042952cf8a64e7bde7ecd1f597fcd75df39016e8d42c"

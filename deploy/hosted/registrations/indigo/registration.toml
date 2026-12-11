@@ -1,0 +1,20 @@
+# open-tx3/indigo 3.0.1, pinned to the artifact published from
+# open-tx3/indigo-protocols tag indigo-v3.0.1 (8ba184fb4b9b8101fcdbb47ba41a7e43b4a78169):
+# https://tx3.land/protocol/open-tx3/indigo
+# The bundle holds no SKILL.md: the skill is the artifact's skill layer, and
+# the manifest digest covers it with the TII.
+slug = "indigo"
+
+[protocol]
+scope = "open-tx3"
+name = "indigo"
+version = "3.0.1"
+source = "registry"
+
+[protocol.registry]
+url = "https://oci.tx3.land"
+ref = "open-tx3/indigo:3.0.1"
+manifest_digest = "sha256:a2a5902d9b2904eb032ea3301b8a589663b76f130c3c93f423ca6adc28287fe8"
+
+[artifact]
+tii_digest = "sha256:5044f07b477e12e153f68509acb9c516aebb958df69eaf6b17d2c156ed742e65"

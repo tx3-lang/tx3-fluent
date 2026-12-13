@@ -7,7 +7,8 @@
 //! 1. any key naming a party or environment field the profile binds,
 //!    compared in lowercase, with "deployment-bound value cannot be
 //!    overridden";
-//! 2. anything the schema rejects: missing required arguments, unknown keys,
+//! 2. anything the schema rejects: missing required arguments, unknown keys
+//!    (a party or environment field the transaction never reads among them),
 //!    wrong types, broken patterns and every other keyword.
 //!
 //! Violations name the offending location and never quote the value.
@@ -192,20 +193,28 @@ mod tests {
 
     /// A TII whose `pay` transaction takes a pattern-checked `reference`, an
     /// optional `memo` and a `Payer` party; the preprod profile binds the
-    /// `Payee` party and the `fee` environment field.
+    /// `Payee` party and the `fee` environment field. The protocol also
+    /// declares a `Bystander` party and a required `rate` environment field,
+    /// which `pay` never reads.
     fn tii() -> TiiFile {
         serde_json::from_value(json!({
             "tii": { "version": "v1beta0" },
             "protocol": { "scope": "acme", "name": "pay", "version": "1.0.0" },
             "environment": {
                 "type": "object",
-                "properties": { "fee": { "type": "integer" }, "note": { "type": "string" } },
-                "required": ["fee"]
+                "properties": {
+                    "fee": { "type": "integer" },
+                    "note": { "type": "string" },
+                    "rate": { "type": "integer" }
+                },
+                "required": ["fee", "rate"]
             },
-            "parties": { "Payer": {}, "Payee": {} },
+            "parties": { "Payer": {}, "Payee": {}, "Bystander": {} },
             "transactions": {
                 "pay": {
-                    "tir": { "content": "", "encoding": "hex", "version": "v1beta0" },
+                    "tir": crate::catalog::reads::tir_reading(
+                        &["reference", "amount", "memo", "payer", "payee", "fee", "note"]
+                    ),
                     "params": {
                         "type": "object",
                         "properties": {
@@ -304,6 +313,22 @@ mod tests {
             "{violations:?}"
         );
         assert!(!reason.contains("extra-value-5150"), "{reason}");
+    }
+
+    #[test]
+    fn names_the_transaction_never_reads_are_neither_required_nor_accepted() {
+        let schema = catalog::input_schema(&tii(), "pay", "preprod").unwrap();
+        assert_eq!(schema["required"], json!(["reference", "amount", "payer"]));
+        for name in ["bystander", "rate"] {
+            assert!(schema["properties"].get(name).is_none(), "{name}");
+
+            let mut args = valid();
+            args[name] = json!("addr_test1bystander");
+            let (arguments, violations, _) = invalid(args);
+            assert_eq!(arguments, [name]);
+            assert_eq!(violations.len(), 1);
+            assert!(violations[0].message.contains(name), "{violations:?}");
+        }
     }
 
     #[test]

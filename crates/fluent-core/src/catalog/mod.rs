@@ -23,6 +23,7 @@
 //! [`all_tools`] returns both for a whole [`Catalog`] and rejects duplicate
 //! names, which would make a tool unreachable.
 
+pub mod reads;
 pub mod schema;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -449,19 +450,22 @@ pub fn tool_name(slug: &str, profile: &str, tx: &str) -> Result<String, String> 
 /// ([`schema::inline`] with [`schema::tii_defs`] and the TII components),
 /// then adds, after the parameters:
 ///
-/// - one required `string` property per party the profile does not bind,
-///   named as the party in lowercase and described as its bech32 address;
-/// - every environment field the profile does not bind, with its TII schema,
-///   required when the TII environment requires it.
+/// - one required `string` property per party the transaction's TIR reads
+///   and the profile does not bind, named as the party in lowercase and
+///   described as its bech32 address;
+/// - every environment field the TIR reads and the profile does not bind,
+///   with its TII schema, required when the TII environment requires it.
 ///
-/// Bound parties and environment fields are left out entirely, and
+/// Bound parties and environment fields, and those the TIR never reads
+/// ([`reads::tir_params`]), are left out entirely, and
 /// `additionalProperties` is `false`. Every keyword of the TII schemas
 /// (`description`, `minimum`, `pattern`, `enum`, …) and the order of
 /// `required` are kept.
 ///
 /// Arguments are matched case-insensitively when a transaction is prepared,
 /// so a parameter, party or environment field whose lowercased name equals
-/// another's is an error, bound or not.
+/// another's is an error, even when one of them is bound or never read. A TIR
+/// that cannot be decoded is an error too.
 pub fn input_schema(tii: &TiiFile, tx: &str, profile: &str) -> Result<Value, String> {
     let transaction = tii
         .transactions
@@ -497,6 +501,11 @@ pub fn input_schema(tii: &TiiFile, tx: &str, profile: &str) -> Result<Value, Str
     for name in properties.keys() {
         names.claim(name, "parameter")?;
     }
+    let read = reads::tir_params(&transaction.tir)?;
+    let asked = |name: &str, bound: &BTreeSet<String>| {
+        let name = name.to_lowercase();
+        read.contains(&name) && !bound.contains(&name)
+    };
 
     let bound_parties: BTreeSet<String> = profile_values
         .parties
@@ -508,7 +517,7 @@ pub fn input_schema(tii: &TiiFile, tx: &str, profile: &str) -> Result<Value, Str
     for (party, definition) in parties {
         let key = party.to_lowercase();
         names.claim(&key, "party")?;
-        if bound_parties.contains(&key) {
+        if !asked(&key, &bound_parties) {
             continue;
         }
         let mut description = format!("bech32 address of the {party} party");
@@ -537,17 +546,16 @@ pub fn input_schema(tii: &TiiFile, tx: &str, profile: &str) -> Result<Value, Str
             .as_object()
             .map(|values| values.keys().map(|key| key.to_lowercase()).collect())
             .unwrap_or_default();
-        let is_bound = |name: &str| bound.contains(&name.to_lowercase());
         for name in fields.keys() {
             names.claim(name, "environment field")?;
         }
         for name in env_required.iter().filter_map(Value::as_str) {
-            if fields.contains_key(name) && !is_bound(name) {
+            if fields.contains_key(name) && asked(name, &bound) {
                 required.push(json!(name));
             }
         }
         for (name, field) in fields {
-            if !is_bound(&name) {
+            if asked(&name, &bound) {
                 properties.insert(name, field);
             }
         }
@@ -731,7 +739,7 @@ mod tests {
     }
 
     fn tx(params: Value) -> Value {
-        json!({ "tir": { "content": "", "encoding": "hex", "version": "v1beta0" }, "params": params })
+        json!({ "tir": reads::tir_reading(&["payee", "fee"]), "params": params })
     }
 
     #[test]

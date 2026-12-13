@@ -2,14 +2,16 @@
 //! loads against its pinned registry artifact, served offline from
 //! `tests/fixtures/registry/{repository}/{tag}/` (`manifest.json`,
 //! `protocol.tii` and `SKILL.md`, byte for byte as published), every
-//! artifact's skill follows `docs/skill-template.md`, and `fluent_get_skill`
-//! adds the deployments section.
+//! artifact's skill follows `docs/skill-template.md`, `fluent_get_skill`
+//! adds the deployments section, and every tool asks only for the parties and
+//! environment fields its transaction reads.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use fluent_core::catalog::{DeploymentTool, SkillDeployment, skill_result};
+use fluent_core::catalog::reads::tir_params;
+use fluent_core::catalog::{DeploymentTool, SkillDeployment, build_tools, skill_result};
 use fluent_core::registration::{Manifest, Network, SkillDocument, load_dir, sha256_digest};
 use serde_json::Value;
 use wiremock::matchers::{method, path};
@@ -404,5 +406,80 @@ fn every_artifact_skill_follows_the_template() {
                 dependency.id
             );
         }
+    }
+}
+
+/// The parties and environment fields a tool's input schema asks for.
+fn asked_names(
+    registration: &fluent_core::registration::Registration,
+    schema: &Value,
+) -> Vec<String> {
+    let tii = registration.tii();
+    let mut declared: BTreeSet<String> = tii.parties.keys().map(|p| p.to_lowercase()).collect();
+    if let Some(fields) = tii
+        .environment
+        .as_ref()
+        .and_then(|e| e["properties"].as_object())
+    {
+        declared.extend(fields.keys().map(|f| f.to_lowercase()));
+    }
+    schema["properties"]
+        .as_object()
+        .expect("properties")
+        .keys()
+        .filter(|name| declared.contains(&name.to_lowercase()))
+        .cloned()
+        .collect()
+}
+
+#[tokio::test]
+async fn every_hosted_tool_asks_only_for_what_its_transaction_reads() {
+    let (loaded, _server) = load_hosted("reads").await;
+    let mut asked = std::collections::BTreeMap::new();
+    for deployment in loaded.catalog.deployments() {
+        let registration = deployment.registration();
+        for tool in build_tools(deployment).expect("the tools build") {
+            let tx = tool.tx_name.as_deref().expect("a transaction tool");
+            let read =
+                tir_params(&registration.tii().transactions[tx].tir).expect("the TIR decodes");
+            let names = asked_names(registration, &tool.input_schema);
+            for name in &names {
+                assert!(
+                    read.contains(name),
+                    "{} asks for `{name}`, which it never reads",
+                    tool.name
+                );
+            }
+            asked.insert(tool.name.clone(), names);
+        }
+    }
+
+    // The tools whose deployments used to ask for values nothing reads.
+    for (tool, expected) in [
+        (
+            "hydra_heads_preprod_deposit",
+            &["depositscript", "participant"][..],
+        ),
+        (
+            "githoney_bounties_preprod_assign_bounty",
+            &["contributor", "vault"],
+        ),
+        (
+            "githoney_badges_preprod_mint_badge",
+            &["distributor", "githoney", "registry"],
+        ),
+        ("asteria_mainnet_create_ship", &["player"]),
+        (
+            "partner_chain_gov_preprod_register_candidate",
+            &[
+                "candidate_address",
+                "candidate_key",
+                "committee_candidate_validator_address",
+            ],
+        ),
+    ] {
+        let mut names = asked[tool].clone();
+        names.sort();
+        assert_eq!(names, expected, "{tool}");
     }
 }

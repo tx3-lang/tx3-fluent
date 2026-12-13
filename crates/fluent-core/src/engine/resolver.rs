@@ -2,7 +2,7 @@
 //!
 //! | SDK error | Fluent code | Details |
 //! | --- | --- | --- |
-//! | `InputNotResolved`, query with a `min_amount` | `insufficient_funds` | input name; query address presence and ref count; matched count |
+//! | `InputNotResolved`, query with a `min_amount` | `insufficient_funds` | input name; query address presence and ref count; matched count; the message names the `min_amount` |
 //! | `InputNotResolved`, query without one | `input_not_resolved` | as above |
 //! | `TxScriptFailure` | `script_failure` | the first [`SCRIPT_LOG_LINES`] log lines |
 //! | `MissingTxArg` | `invalid_arguments` | the argument name |
@@ -20,15 +20,19 @@
 //! is `internal`. A resolver timeout is classified by the engine, which owns
 //! the clock.
 //!
-//! Only names, counts, codes and statuses are logged or returned: never an
-//! address, an amount, an argument value or a resolver message.
+//! Only names, counts, codes and statuses are logged or returned in details:
+//! never an address, an amount, an argument value or a resolver message. The
+//! one exception is the `insufficient_funds` message, which names the amount
+//! the input needed so the caller can act on it; it is never logged.
+
+use std::collections::HashMap;
 
 use tracing::{debug, warn};
 use tx3_sdk::facade;
 use tx3_sdk::tii;
 use tx3_sdk::trp;
 
-use crate::error::{FluentError, InputDiagnostic, Violation};
+use crate::error::{FluentError, InputDiagnostic, NeededAmount, Violation};
 
 /// How many validator log lines a `script_failure` keeps.
 pub const SCRIPT_LOG_LINES: usize = 20;
@@ -117,6 +121,7 @@ fn classify_trp(error: trp::Error, resolution: Resolution<'_>) -> FluentError {
                 FluentError::InsufficientFunds {
                     input,
                     diagnostic: counts,
+                    needed: needed(&diagnostic.query.min_amount),
                 }
             }
         }
@@ -160,10 +165,24 @@ fn classify_trp(error: trp::Error, resolution: Resolution<'_>) -> FluentError {
     }
 }
 
+/// The resolver's `min_amount`, lovelace first, then other assets by class.
+/// The resolver spells lovelace `naked`; older ones said `lovelace`. An
+/// amount that is not a non-negative integer is left out.
+fn needed(min_amount: &HashMap<String, String>) -> Vec<NeededAmount> {
+    let mut needed: Vec<NeededAmount> = min_amount
+        .iter()
+        .filter_map(|(asset, quantity)| {
+            let quantity = quantity.parse().ok()?;
+            let asset = (!matches!(asset.as_str(), "naked" | "lovelace")).then(|| asset.clone());
+            Some(NeededAmount { asset, quantity })
+        })
+        .collect();
+    needed.sort_by(|a, b| a.asset.cmp(&b.asset));
+    needed
+}
+
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-
     use serde_json::json;
     use tx3_sdk::trp::{
         InputNotResolvedDiagnostic, MissingTxArgDiagnostic, TxScriptFailureDiagnostic,
@@ -210,14 +229,46 @@ mod tests {
         });
         assert_eq!(funds.details(), Some(details.clone()));
 
+        assert_eq!(
+            funds.message(),
+            "insufficient funds: input `source` needs at least 5000000 lovelace (5 ADA) \
+             plus fees; fund the address or lower the amount"
+        );
+
         let missing = trp(not_resolved(HashMap::new()));
         assert_eq!(missing.code(), ErrorCode::InputNotResolved);
         assert_eq!(missing.details(), Some(details));
-        for err in [funds, missing] {
+        for err in [&funds, &missing] {
             let text = format!("{} {:?}", err.message(), err.details());
             assert!(!text.contains("addr_test1secret"), "{text}");
-            assert!(!text.contains("5000000"), "{text}");
+            assert!(
+                !format!("{:?}", err.details()).contains("5000000"),
+                "{text}"
+            );
         }
+    }
+
+    #[test]
+    fn needed_amounts_put_lovelace_first_and_skip_what_is_not_an_amount() {
+        let min_amount = HashMap::from([
+            ("ffee.7370".to_string(), "3".to_string()),
+            ("naked".to_string(), "2000000".to_string()),
+            ("abcd.7370".to_string(), "-1".to_string()),
+            ("00aa".to_string(), "lots".to_string()),
+        ]);
+        assert_eq!(
+            needed(&min_amount),
+            [
+                NeededAmount {
+                    asset: None,
+                    quantity: 2_000_000
+                },
+                NeededAmount {
+                    asset: Some("ffee.7370".into()),
+                    quantity: 3
+                },
+            ]
+        );
     }
 
     #[test]

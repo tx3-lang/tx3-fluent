@@ -258,6 +258,32 @@ async fn input_not_resolved_with_a_min_amount_is_insufficient_funds() {
     );
 }
 
+/// The public preprod TRP's answer for an unfunded sender of 2 ADA, which
+/// spells its diagnostic fields in snake_case and lovelace as `naked`.
+#[tokio::test]
+async fn the_recorded_preprod_shortfall_is_actionable_insufficient_funds() {
+    let recorded = fs::read(fixture("trp/transfer_preprod_insufficient_funds.json")).unwrap();
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(recorded, "application/json"))
+        .mount(&server)
+        .await;
+    let err = fails_with(&server, ErrorCode::InsufficientFunds).await;
+    assert_eq!(
+        err.message(),
+        "insufficient funds: input `source` needs at least 2000000 lovelace (2 ADA) \
+         plus fees; fund the address or lower the amount"
+    );
+    assert_eq!(
+        err.details(),
+        Some(json!({
+            "input": "source",
+            "query": { "has_address": true, "refs": 0 },
+            "search_space": { "matched": 0 }
+        }))
+    );
+}
+
 #[tokio::test]
 async fn input_not_resolved_without_a_min_amount_is_input_not_resolved() {
     let server =

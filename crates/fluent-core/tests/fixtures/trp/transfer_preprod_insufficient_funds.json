@@ -1,0 +1,24 @@
+{
+  "jsonrpc": "2.0",
+  "id": "1",
+  "error": {
+    "code": -32002,
+    "message": "input not resolved: source",
+    "data": {
+      "name": "source",
+      "query": {
+        "address": "602f71509caa1df87933f5d0077bcfae5836fb173ea7cbbf49f0de6cfa",
+        "collateral": false,
+        "min_amount": { "naked": "2000000" },
+        "refs": [],
+        "support_many": false
+      },
+      "search_space": {
+        "by_address_count": null,
+        "by_asset_class_count": null,
+        "by_ref_count": null,
+        "matched": []
+      }
+    }
+  }
+}

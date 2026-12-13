@@ -310,6 +310,11 @@ async fn resolver_failures_are_tool_errors() {
         assert!(result.get("structuredContent").is_none(), "{result}");
         let error = &text_json(&result)["error"];
         assert_eq!(error["code"], "insufficient_funds");
+        assert_eq!(
+            error["message"],
+            "insufficient funds: input `source` needs at least 8000000 lovelace (8 ADA) \
+             plus fees; fund the address or lower the amount"
+        );
         assert_eq!(error["details"]["input"], "source");
         assert!(
             !result.to_string().contains(SENDER),

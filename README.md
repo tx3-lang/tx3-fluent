@@ -880,7 +880,10 @@ the deployment's profile selected.
    difference is `internal`, with both hashes in `details`.
 
 Resolver errors are classified as follows. Details never carry an address,
-an amount, a UTxO or an argument value.
+an amount, a UTxO or an argument value. The `insufficient_funds` message
+names the amounts the input needed (lovelace also in ADA), plus fees, and
+tells the caller to fund the address or lower the amount; like every
+message, it is returned to the caller and never logged.
 
 | TRP / SDK error | Code | Details |
 | --- | --- | --- |

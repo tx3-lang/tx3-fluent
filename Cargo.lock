@@ -4415,9 +4415,9 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
 name = "tx3-sdk"
-version = "0.15.0"
+version = "0.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b45fe0f2dc895c2a7413d34fe72fdd28a3f54c3fcd228fd4d28e3a03e2a0145"
+checksum = "1f3247fb938cef01a1d7000f0c57236c3b9f300c0356eec7e5ccbe9a5595cea2"
 dependencies = [
  "base64 0.22.1",
  "bech32",

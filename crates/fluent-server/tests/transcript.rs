@@ -21,6 +21,10 @@ const TRANSFER_HASH: &str = "b2698db18245555a24e2e38a1a1c1a9623465aacf28b19ac93f
 /// logs could only mean an argument value was logged.
 const QUANTITY: u64 = 3_141_593;
 
+/// The quantity of the journey's unfunded transfer: the recorded preprod
+/// answer names it back as the amount the sender lacks.
+const SHORT_QUANTITY: u64 = 2_000_000;
+
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fluent-core/tests/fixtures")
 }
@@ -44,7 +48,17 @@ fn stdio_config(dir: &Path, trp_url: &str) -> PathBuf {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_logs_render_a_transcript_without_argument_values() {
     let recorded = std::fs::read(fixtures().join("trp/transfer_preprod.json")).expect("envelope");
+    let shortfall = std::fs::read(fixtures().join("trp/transfer_preprod_insufficient_funds.json"))
+        .expect("shortfall");
     let trp = MockServer::start().await;
+    // Mounted first, so it wins over the success answer for its quantity.
+    Mock::given(method("POST"))
+        .and(body_partial_json(
+            json!({ "params": { "args": { "quantity": SHORT_QUANTITY } } }),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(shortfall, "application/json"))
+        .mount(&trp)
+        .await;
     Mock::given(method("POST"))
         .and(body_partial_json(json!({ "method": "trp.resolve" })))
         .respond_with(ResponseTemplate::new(200).set_body_raw(recorded, "application/json"))
@@ -70,6 +84,10 @@ async fn the_logs_render_a_transcript_without_argument_values() {
             "name": "transfer_preprod_transfer", "arguments": {"quantity": "lots"}}}),
         json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {
             "name": "sign_and_submit", "arguments": {"tx": "84a4deadbeef"}}}),
+        json!({"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {
+            "name": "transfer_preprod_transfer", "arguments": {
+                "quantity": SHORT_QUANTITY, "sender": SENDER, "receiver": RECEIVER,
+                "middleman": SENDER}}}),
     ];
     let config_arg = config.display().to_string();
     let (output, replies) = tokio::task::spawn_blocking(move || {
@@ -115,11 +133,27 @@ async fn the_logs_render_a_transcript_without_argument_values() {
     assert_eq!(prepared["tx_hash"], TRANSFER_HASH, "{:#}", replies[4]);
     let cbor = prepared["unsigned_tx_cbor_hex"].as_str().expect("the CBOR");
 
+    // The unfunded transfer tells the caller what it lacks and what to do.
+    let short = &replies[7]["result"];
+    assert_eq!(short["isError"], true, "{short}");
+    let text = short["content"][0]["text"]
+        .as_str()
+        .expect("the error text");
+    let error: Value = serde_json::from_str(text).expect("the error envelope");
+    assert_eq!(error["error"]["code"], "insufficient_funds", "{error}");
+    assert_eq!(
+        error["error"]["message"],
+        "insufficient funds: input `source` needs at least 2000000 lovelace (2 ADA) \
+         plus fees; fund the address or lower the amount"
+    );
+
     // No argument value or result body reaches the logs, even at `trace`.
     for value in [
         SENDER,
         RECEIVER,
         &QUANTITY.to_string(),
+        &SHORT_QUANTITY.to_string(),
+        "602f71509caa1df87933f5d0077bcfae5836fb173ea7cbbf49f0de6cfa",
         "lots",
         "84a4deadbeef",
         &cbor[..64],
@@ -151,13 +185,14 @@ async fn the_logs_render_a_transcript_without_argument_values() {
             ("transfer_preprod_transfer", "ok"),
             ("transfer_preprod_transfer", "invalid_arguments"),
             ("sign_and_submit", "unknown_tool"),
+            ("transfer_preprod_transfer", "insufficient_funds"),
         ],
         "{logs}"
     );
     assert!(read.entries.iter().all(|entry| entry.sub_hash.is_none()));
 
     let text = read.to_markdown("`fluent serve --stdio`");
-    assert!(text.contains("- Principals: local (stdio or unauthenticated) (6)\n"));
+    assert!(text.contains("- Principals: local (stdio or unauthenticated) (7)\n"));
     assert!(text.contains("- Tools (6): `fluent_get_skill`, `fluent_inspect_address`, "));
     assert!(text.contains("\n## 4. `tools/call` · `transfer_preprod_transfer`\n\n- Time: "));
     assert!(text.contains(
@@ -168,4 +203,5 @@ async fn the_logs_render_a_transcript_without_argument_values() {
     assert!(text.contains("- Outcome: `invalid_arguments` in "));
     assert!(text.contains("\n## 6. `tools/call` · `sign_and_submit`\n\n- Time: "));
     assert!(text.contains("- Arguments: `tx`\n- Outcome: `unknown_tool` in 0 ms\n"));
+    assert!(text.contains("- Outcome: `insufficient_funds` in "));
 }

@@ -113,6 +113,51 @@ pub struct InputDiagnostic {
     pub matched: usize,
 }
 
+/// One asset amount a transaction input needed, as the resolver reported it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NeededAmount {
+    /// The asset: `None` for lovelace, otherwise the resolver's hex
+    /// spelling of its class (`policy.name`, or `name` alone).
+    pub asset: Option<String>,
+    /// How much of it the input needed.
+    pub quantity: u128,
+}
+
+impl std::fmt::Display for NeededAmount {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.asset {
+            None => write!(f, "{} lovelace ({} ADA)", self.quantity, ada(self.quantity)),
+            Some(asset) => write!(f, "{} of asset {asset}", self.quantity),
+        }
+    }
+}
+
+/// Lovelace as ADA, without trailing zeros: `2500000` is `2.5`.
+fn ada(lovelace: u128) -> String {
+    let (whole, fraction) = (lovelace / 1_000_000, lovelace % 1_000_000);
+    if fraction == 0 {
+        return whole.to_string();
+    }
+    let fraction = format!("{fraction:06}");
+    format!("{whole}.{}", fraction.trim_end_matches('0'))
+}
+
+fn insufficient_funds_message(input: Option<&str>, needed: &[NeededAmount]) -> String {
+    const ADVICE: &str = "fund the address or lower the amount";
+    if needed.is_empty() {
+        return format!("insufficient funds to build the transaction; {ADVICE}");
+    }
+    let amounts: Vec<String> = needed.iter().map(ToString::to_string).collect();
+    let who = match input {
+        Some(input) => format!("input `{input}`"),
+        None => "the transaction".to_string(),
+    };
+    format!(
+        "insufficient funds: {who} needs at least {} plus fees; {ADVICE}",
+        amounts.join(" and ")
+    )
+}
+
 impl InputDiagnostic {
     fn details(input: Option<&String>, diagnostic: Option<&InputDiagnostic>) -> Option<Value> {
         if input.is_none() && diagnostic.is_none() {
@@ -189,13 +234,17 @@ pub enum FluentError {
         registration: Option<String>,
     },
 
-    /// The wallet cannot cover the value the transaction needs.
-    #[error("insufficient funds to build the transaction")]
+    /// The wallet cannot cover the value the transaction needs. The message
+    /// names the amounts the input needed, for the caller who chose them;
+    /// [`details`](FluentError::details) and logs never carry them.
+    #[error("{}", insufficient_funds_message(.input.as_deref(), .needed))]
     InsufficientFunds {
         /// The transaction input that could not be funded, when known.
         input: Option<String>,
         /// What the resolver reported about the input, when it did.
         diagnostic: Option<InputDiagnostic>,
+        /// The amounts the input needed, lovelace first; empty when unknown.
+        needed: Vec<NeededAmount>,
     },
 
     /// The resolver could not find UTxOs matching a transaction input.
@@ -363,7 +412,9 @@ impl FluentError {
                 }
                 Some(details)
             }
-            FluentError::InsufficientFunds { input, diagnostic }
+            FluentError::InsufficientFunds {
+                input, diagnostic, ..
+            }
             | FluentError::InputNotResolved { input, diagnostic } => {
                 InputDiagnostic::details(input.as_ref(), diagnostic.as_ref())
             }
@@ -422,6 +473,7 @@ mod tests {
             FluentError::InsufficientFunds {
                 input: Some("source".into()),
                 diagnostic: None,
+                needed: vec![],
             },
             FluentError::InputNotResolved {
                 input: None,
@@ -524,6 +576,10 @@ mod tests {
         let err = FluentError::InsufficientFunds {
             input: Some("source".into()),
             diagnostic: Some(diagnostic),
+            needed: vec![NeededAmount {
+                asset: None,
+                quantity: 5_000_000,
+            }],
         };
         assert_eq!(
             err.details(),
@@ -538,6 +594,43 @@ mod tests {
             diagnostic: None,
         };
         assert_eq!(err.details(), None);
+    }
+
+    #[test]
+    fn insufficient_funds_name_what_the_input_needed_and_what_to_do() {
+        let lovelace = |quantity| NeededAmount {
+            asset: None,
+            quantity,
+        };
+        let err = |input: Option<&str>, needed| FluentError::InsufficientFunds {
+            input: input.map(Into::into),
+            diagnostic: None,
+            needed,
+        };
+        assert_eq!(
+            err(Some("source"), vec![lovelace(2_000_000)]).message(),
+            "insufficient funds: input `source` needs at least 2000000 lovelace (2 ADA) \
+             plus fees; fund the address or lower the amount"
+        );
+        let token = NeededAmount {
+            asset: Some("abcd.7370".into()),
+            quantity: 7,
+        };
+        assert_eq!(
+            err(None, vec![lovelace(1_234_500), token]).message(),
+            "insufficient funds: the transaction needs at least 1234500 lovelace \
+             (1.2345 ADA) and 7 of asset abcd.7370 plus fees; fund the address or \
+             lower the amount"
+        );
+        assert_eq!(
+            err(Some("source"), vec![lovelace(1)]).message(),
+            "insufficient funds: input `source` needs at least 1 lovelace (0.000001 ADA) \
+             plus fees; fund the address or lower the amount"
+        );
+        assert_eq!(
+            err(Some("source"), vec![]).message(),
+            "insufficient funds to build the transaction; fund the address or lower the amount"
+        );
     }
 
     #[test]

@@ -7,9 +7,5 @@
   "min_ada": 3000000,
   "initial_funds": 13000000,
   "since": 140633293,
-  "until": 140633953,
-  "admin": "addr_test1qp60dyzqsne33p894skelx8jszacj93842kypqdnnejtfrwknmt4p06vzvvs35jh0sgja5uepf72twx6tpryw4sxxsasuv0s62",
-  "githoney": "addr_test1qp60dyzqsne33p894skelx8jszacj93842kypqdnnejtfrwknmt4p06vzvvs35jh0sgja5uepf72twx6tpryw4sxxsasuv0s62",
-  "maintainer": "addr_test1qp60dyzqsne33p894skelx8jszacj93842kypqdnnejtfrwknmt4p06vzvvs35jh0sgja5uepf72twx6tpryw4sxxsasuv0s62",
-  "sponsor": "addr_test1qp60dyzqsne33p894skelx8jszacj93842kypqdnnejtfrwknmt4p06vzvvs35jh0sgja5uepf72twx6tpryw4sxxsasuv0s62"
+  "until": 140633953
 }

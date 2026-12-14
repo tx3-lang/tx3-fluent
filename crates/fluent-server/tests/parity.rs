@@ -17,6 +17,9 @@
 //! | `strike_staking/mainnet` | `22d2ae9c…4875`, a mainnet Strike `withdraw_stake`, CBOR from Koios `tx_cbor` (also `tx/strike-withdraw-mainnet.hex`) |
 //! | every other hosted bundle | its documented operation, resolved on the public TRP of its network: `hosted/{slug}_{profile}.json`, called with the arguments it was resolved with, `hosted/{slug}_{profile}.args.json` |
 //!
+//! Each resolve request must carry a value for every name its TIR expects,
+//! though the tool asks only for what the transaction reads.
+//!
 //! Self-hosted modes select the deployment with `[[selections]]`; the hosted
 //! mode selects it in the store. `transfer` and `strike_staking` are run as
 //! the loader fixtures in `registrations/valid/`; `transfer` and every
@@ -37,6 +40,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use common::{PUBLIC_URL, claims, fixtures, initialize, jwks, keys, list_tools, oidc_auth};
+use fluent_core::catalog::reads::tir_params;
 use fluent_core::registration::deployment_id;
 use fluent_core::registration::load_dir;
 use fluent_server::store::{Select, Store};
@@ -751,6 +755,22 @@ async fn check_parity(case: Case) {
     }
     let resolved = trp.received_requests().await.expect("recorded requests");
     assert_eq!(resolved.len(), 3, "one resolution per mode");
+
+    // The caller is asked only for what the transaction reads, yet the
+    // resolver still gets a value for every name its TIR expects.
+    for request in &resolved {
+        let body: Value = request.body_json().expect("a JSON-RPC request");
+        let tir = serde_json::from_value(body["params"]["tir"].clone()).expect("a TIR envelope");
+        let sent: Vec<String> = body["params"]["args"]
+            .as_object()
+            .expect("resolve arguments")
+            .keys()
+            .map(|key| key.to_lowercase())
+            .collect();
+        for name in tir_params(&tir).expect("the TIR decodes") {
+            assert!(sent.contains(&name), "{}: `{name}` is not sent", case.tool);
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -30,6 +30,8 @@ fluent-core = { path = "crates/fluent-core" }
 xtask = { path = "xtask" }
 
 tx3-sdk = "=0.15.1"
+# Decodes TIRs to learn the arguments each transaction reads.
+tx3-tir = "=0.19.0"
 rmcp = { version = "=3.4.1", features = [
     "server",
     "macros",
@@ -76,6 +78,7 @@ toml = "0.8"
 serde-saphyr = { version = "1.3", default-features = false, features = ["deserialize"] }
 sha2 = "0.11"
 hex = "0.4"
+base64 = "0.22"
 # Service measurements: the facade, a Prometheus text renderer without its own
 # HTTP listener or push gateway, and process CPU and memory.
 metrics = "0.24"

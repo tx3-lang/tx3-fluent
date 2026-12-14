@@ -544,10 +544,10 @@ async fn prepares_the_deployment_it_names_among_several() {
         .prepare(PrepareRequest {
             registration: "strike_staking".into(),
             profile: "preprod".into(),
-            tx: "withdraw_stake".into(),
+            tx: "stake".into(),
             args: json!({
                 "owner_pkh": "00",
-                "staking_utxo": "486c6c010d1518b1e032d2a288483fba55cee4f054b6e97f4e7eadeccb173768#1",
+                "amount": 1_000,
                 "stakingscript": PREPROD_STAKINGSCRIPT,
                 "staker": RECEIVER,
                 // Preprod binds no environment, so the caller supplies it.

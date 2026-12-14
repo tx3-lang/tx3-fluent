@@ -10,7 +10,8 @@
 //! and review the diff. `tests/fixtures/tii/complex.tii` is the SDK spec's
 //! `test-vectors/complex-types/complex.tii`, copied verbatim; it declares only
 //! a `local` profile, so it is exercised through `input_schema` rather than as
-//! a registration.
+//! a registration. Its TIR is a placeholder, so the tests give it one that
+//! reads both parties and the environment.
 
 use std::fs;
 use std::path::PathBuf;
@@ -51,7 +52,40 @@ fn tools_for(slug: &str, profile: &str) -> Vec<ToolDescriptor> {
 
 fn complex_tii() -> TiiFile {
     let text = fs::read_to_string(fixture("tii/complex.tii")).expect("complex.tii is readable");
-    serde_json::from_str(&text).expect("complex.tii is a TII")
+    let mut tii: TiiFile = serde_json::from_str(&text).expect("complex.tii is a TII");
+    let tx = tii
+        .transactions
+        .get_mut("complex")
+        .expect("the complex transaction");
+    tx.tir.content = tir_reading(&["sender", "receiver", "fee"]);
+    tii
+}
+
+/// A hex-encoded v1beta0 TIR that reads exactly `names`.
+fn tir_reading(names: &[&str]) -> String {
+    use tx3_tir::model::core::Type;
+    use tx3_tir::model::v1beta0::{Expression, Param, Tx};
+
+    let param = |name: &&str| {
+        Expression::EvalParam(Box::new(Param::ExpectValue(
+            name.to_string(),
+            Type::Address,
+        )))
+    };
+    let tx = Tx {
+        fees: Expression::None,
+        references: names.iter().map(param).collect(),
+        inputs: Vec::new(),
+        outputs: Vec::new(),
+        validity: None,
+        mints: Vec::new(),
+        burns: Vec::new(),
+        adhoc: Vec::new(),
+        collateral: Vec::new(),
+        signers: None,
+        metadata: Vec::new(),
+    };
+    hex::encode(tx3_tir::encoding::to_bytes(&tx).0)
 }
 
 fn complex_schema() -> Value {

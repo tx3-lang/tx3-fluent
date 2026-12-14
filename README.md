@@ -800,16 +800,21 @@ The input schema starts from the transaction's `params` and has no `$ref`:
 - keywords written next to a `$ref`, such as a `description`, are kept;
 - the schema is built per deployment, from its profile;
 - after the parameters come one required string property per party the
-  deployment profile does not bind (named as the party in lowercase and
-  described as its bech32 address), then every environment field the profile
-  does not bind, required when the TII environment requires it;
-- values the profile binds are left out entirely, and
-  `additionalProperties` is `false`.
+  transaction reads and the deployment profile does not bind (named as the
+  party in lowercase and described as its bech32 address), then every
+  environment field the transaction reads and the profile does not bind,
+  required when the TII environment requires it. What a transaction reads is
+  the set of names its TIR expects: a TII declares every party and
+  environment field of the protocol, used by that transaction or not;
+- values the profile binds, and parties and environment fields the
+  transaction never reads, are left out entirely, and `additionalProperties`
+  is `false`, so the caller cannot supply them either.
 
 Every other keyword of the TII schemas (`description`, `minimum`, `pattern`,
 `enum`, …) and the order of `required` are kept. A registration's tools cannot
 be built, and it is reported as `registration_unavailable`, when a `$ref`
-cannot be resolved or is recursive, when a tool name is too long or shared by
+cannot be resolved or is recursive, when a transaction's TIR cannot be
+decoded, when a tool name is too long or shared by
 two of its transactions, or when a parameter, party and environment field
 share an argument name (names are compared in lowercase, bound or not). Two
 tools with the same name, across deployments or with a fixed tool, are an
